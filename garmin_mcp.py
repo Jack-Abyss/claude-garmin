@@ -347,7 +347,9 @@ def get_recovery() -> dict[str, Any]:
             "level": item.get("level"),
             "feedback_short": item.get("feedbackShort"),
             "feedback_long": item.get("feedbackLong"),
-            "recovery_time_hours": item.get("recoveryTime"),
+            # Garmin reports recoveryTime in minutes
+            "recovery_time_hours": (_round(item["recoveryTime"] / 60, 1)
+                                    if isinstance(item.get("recoveryTime"), (int, float)) else None),
             "sleep_score": item.get("sleepScore"),
             "hrv_weekly_avg": item.get("hrvWeeklyAverage"),
         }
@@ -1663,6 +1665,82 @@ def get_endurance_score() -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
+# Tool 17b: get_training_zones
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+def get_training_zones() -> dict[str, Any]:
+    """Configured heart-rate and power zones, per sport profile.
+
+    Returns:
+      - hr_zones: one entry per sport profile (DEFAULT, RUNNING, CYCLING...)
+        with the zone method (HR_MAX, HRR, LTHR), max / resting / lactate
+        threshold HR used, and the floor (bpm) of zones 1-5
+      - power_zones: one entry per sport with FTP (W) and the floor of
+        each zone (up to 7)
+
+    Use this to turn "zone 2" into actual bpm or watts, to set workout
+    targets, or to judge whether recorded HR / power sits in the intended
+    zone. get_activity_zones gives the time spent in each zone for one
+    activity.
+    """
+    client = _get_client()
+    with ThreadPoolExecutor(max_workers=2) as ex:
+        f_hr = ex.submit(_safe, lambda: client.get_heart_rate_zones())
+        f_pw = ex.submit(_safe, lambda: client.get_power_zones())
+        hr_raw = f_hr.result()
+        pw_raw = f_pw.result()
+
+    def floors(item: dict[str, Any], count: int) -> list[float]:
+        out = []
+        for n in range(1, count + 1):
+            v = item.get(f"zone{n}Floor")
+            if isinstance(v, (int, float)) and (v > 0 or n == 1):
+                out.append(int(round(v)))
+        return out
+
+    hr_zones = []
+    for item in hr_raw if isinstance(hr_raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        hr_zones.append({
+            "sport": item.get("sport"),
+            "method": item.get("trainingMethod"),
+            "max_hr": item.get("maxHeartRateUsed"),
+            "resting_hr": item.get("restingHeartRateUsed"),
+            "lactate_threshold_hr": item.get("lactateThresholdHeartRateUsed"),
+            "zone_floors_bpm": floors(item, 5),
+        })
+
+    power_zones = []
+    for item in pw_raw if isinstance(pw_raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        power_zones.append({
+            "sport": item.get("sport"),
+            "ftp_w": _round(item.get("functionalThresholdPower"), 0),
+            "zone_floors_w": floors(item, 7),
+        })
+
+    if not hr_zones and not power_zones:
+        return {"error": "no heart-rate or power zones configured"}
+    return {"hr_zones": hr_zones or None, "power_zones": power_zones or None}
+
+
+def _hill_score() -> dict[str, Any]:
+    """Today's hill score (snapshot helper; needs a compatible device)."""
+    raw = _safe(lambda: _get_client().get_hill_score(_today_iso()))
+    if not isinstance(raw, dict) or raw.get("overallScore") is None:
+        return {"error": "hill score not available (requires compatible device)"}
+    return {
+        "date": raw.get("calendarDate"),
+        "score": raw.get("overallScore"),
+        "strength_score": raw.get("strengthScore"),
+        "endurance_score": raw.get("enduranceScore"),
+    }
+
+
+# ---------------------------------------------------------------------------
 # Tool 18: get_goals
 # ---------------------------------------------------------------------------
 
@@ -1992,7 +2070,8 @@ def get_swim_session(activity_id: int) -> dict[str, Any]:
     duration, stroke count, and SWOLF (time + strokes — lower is better).
 
     Aggregates: total distance, total strokes, dominant stroke type,
-    avg SWOLF, pool length.
+    avg SWOLF, pool length (in its own unit, plus meters), and pace per
+    100 m (and per 100 yd in a yard pool).
 
     Use this when the user asks about a specific swim workout. Get the
     activity_id from get_activities() filtering by sport='swim'.
@@ -2008,6 +2087,9 @@ def get_swim_session(activity_id: int) -> dict[str, Any]:
 
     summary_dto = summary.get("summaryDTO") or summary.get("summary") or {}
     pool_length = summary_dto.get("poolLength")
+    # poolLength is in the pool's own unit (25 for a 25 yd pool)
+    pool_unit = ((summary_dto.get("unitOfPoolLength") or {}).get("unitKey")) or "meter"
+    is_yards = pool_unit == "yard"
     total_distance = summary_dto.get("distance")
     total_duration = summary_dto.get("duration") or summary_dto.get("movingDuration")
 
@@ -2027,8 +2109,9 @@ def get_swim_session(activity_id: int) -> dict[str, Any]:
         )
         if isinstance(stroke, str):
             stroke_counts[stroke] = stroke_counts.get(stroke, 0) + 1
-        strokes = lap.get("totalStrokes") or lap.get("strokes")
-        swolf = lap.get("swolf") or lap.get("avgSwolf")
+        # Garmin's lap DTOs use totalNumberOfStrokes / averageSWOLF
+        strokes = lap.get("totalNumberOfStrokes") or lap.get("totalStrokes") or lap.get("strokes")
+        swolf = lap.get("averageSWOLF") or lap.get("swolf") or lap.get("avgSwolf")
         dur = lap.get("duration") or lap.get("movingDuration")
         dist = lap.get("distance")
         if isinstance(strokes, (int, float)):
@@ -2049,13 +2132,24 @@ def get_swim_session(activity_id: int) -> dict[str, Any]:
     avg_swolf = _round(sum(swolf_values) / len(swolf_values), 1) if swolf_values else None
 
     pace_per_100m = None
+    pace_per_100yd = None
     if isinstance(total_distance, (int, float)) and total_distance > 0 and isinstance(total_duration, (int, float)):
         secs_per_100 = (total_duration / total_distance) * 100
         pace_per_100m = f"{int(secs_per_100 // 60)}:{int(secs_per_100 % 60):02d} /100m"
+        if is_yards:
+            secs_per_100yd = secs_per_100 * 0.9144
+            pace_per_100yd = f"{int(secs_per_100yd // 60)}:{int(secs_per_100yd % 60):02d} /100yd"
+
+    pool_m = None
+    if isinstance(pool_length, (int, float)):
+        pool_m = _round(pool_length * 0.9144, 2) if is_yards else _round(pool_length, 1)
 
     return {
         "activity_id": activity_id,
-        "pool_length_m": _round(pool_length, 1) if isinstance(pool_length, (int, float)) else None,
+        "pool_length": (f"{pool_length:g} {'yd' if is_yards else 'm'}"
+                        if isinstance(pool_length, (int, float)) else None),
+        "pool_length_m": pool_m,
+        "avg_pace_per_100yd": pace_per_100yd,
         "total_distance_m": _round(total_distance, 0) if isinstance(total_distance, (int, float)) else None,
         "total_duration": _format_time(total_duration),
         "total_strokes": total_strokes or None,
@@ -2290,8 +2384,9 @@ def get_full_snapshot(activity_days: int = 14, load_days: int = 28) -> dict[str,
     Fetches every important metric in parallel and returns a single
     object with the complete picture: recovery, fitness markers, training
     load, recent activities (every sport), volume by sport, stress,
-    zones, scores, race predictions, lactate threshold, training plans,
-    and personal records.
+    HR and power zones, endurance and hill scores, race predictions
+    (inside fitness), lactate threshold, training plans, progress and
+    personal records.
 
     Use this when the user asks for a complete analysis, a holistic
     overview, "everything you know about my training", or anything that
@@ -2318,12 +2413,9 @@ def get_full_snapshot(activity_days: int = 14, load_days: int = 28) -> dict[str,
         "recent_activities": lambda: get_activities(activity_days),
         "stress": lambda: get_stress_data(7),
         "personal_records": lambda: get_personal_records(),
-        "hr_zones": lambda: get_hr_zones(),
-        "power_zones": lambda: get_power_zones(),
+        "training_zones": lambda: get_training_zones(),
         "endurance_score": lambda: get_endurance_score(),
-        "hill_score": lambda: get_hill_score(),
-        "race_predictions": lambda: get_race_predictions(),
-        "training_effect": lambda: get_training_effect(),
+        "hill_score": lambda: _hill_score(),
         "lactate_threshold": lambda: get_lactate_threshold(),
         "training_plans": lambda: get_training_plans_list(),
         "progress_summary": lambda: get_progress_summary(90, "distance"),
