@@ -15,7 +15,7 @@ Once installed, you can ask things like:
 >
 > *"I've got an Achilles flare-up and only my stationary bike. Based on my recent load, structure a recovery week that doesn't kill my fitness."*
 
-Claude reaches for the 8 tools the connector exposes (recovery, fitness, load, activities, running dynamics, training load, stress, personal records) and answers using your actual numbers.
+Claude reaches for the tools the connector exposes (recovery, fitness, load, activities, sessions, workouts, calendar) and answers using your actual numbers. It can also build, edit and schedule structured workouts on your Garmin calendar (see [Workout authoring](#workout-authoring-calendar-and-session-analysis)).
 
 > 💡 **First-time setup tip** — after install, paste the [Custom Instructions snippet](#getting-the-most-out-of-the-connector) into Claude Desktop **once**. With it set, even casual questions like *"how do I recover this week?"* will automatically pull your real data instead of giving generic advice. Without it, you need to anchor each question to your data (e.g. *"based on my..."*, *"looking at my..."*).
 
@@ -235,6 +235,87 @@ Claude calls them automatically as needed — you don't have to memorize them, b
 | `get_training_load` | acute / chronic load, ACWR ratio, base/tempo/threshold/anaerobic breakdown |
 | `get_stress_data(days=7)` | daily stress (rest/low/medium/high minutes) |
 | `get_personal_records` | PRs by sport (best times across distances, longest, power records) |
+
+### Workout authoring, calendar and session analysis
+
+These tools let Claude build structured workouts, change them in place, manage the Garmin calendar and analyse or correct recorded sessions. They live in the `garmin_workouts/` package.
+
+Ask things like *"build me a 3x(4x100) swim on 15 s rest and put it on Thursday"*, *"cut the rest in my 100s workout to 10 s"*, *"add a change-station break after the pull-up set"*, *"swap Wednesday's and Friday's workouts"*, or *"compare the medians of my last three interval swims"*.
+
+| Tool | What it does |
+|---|---|
+| `inspect_workout(workout_id)` | Step-by-step view with **paths** (`3`, `3.2`), end conditions, targets, exercises, weights, the text the watch shows, totals and warnings. `as_spec=True` exports the workout in `create_workout`'s step format |
+| `create_workout(name, sport, steps, ...)` | Builds a workout from a compact step list (swim, bike, run, strength, cardio, HIIT, yoga, mobility...). Optional `schedule_dates`; `dry_run` previews |
+| `edit_workout(workout_id, operations)` | Edits **in place** (same id, calendar entries stay): update steps, insert rest or change-station steps, remove, move (also between repeat groups), change repeat counts, wrap or unwrap repeats, rename, rebuild. `dry_run` previews |
+| `clone_workout` / `delete_workout(confirm=True)` / `restore_workout` | Copy; delete (backed up first); list backups or undo a change from one |
+| `export_workout_fit(workout_id)` | Saves Garmin's FIT file for a workout, to share it or copy it to a watch over USB |
+| `find_exercise(query)` / `get_workout_types` | Valid strength `CATEGORY/NAME` pairs; Garmin's type tables, the step format and the account's default units |
+| `schedule_workout` / `reschedule_workout` / `unschedule_workout` | Calendar changes. A move schedules the new date before removing the old one. `get_training_calendar` now returns the `schedule_id` of each entry and takes any date range |
+| `list_devices` / `send_workout_to_device(workout_id)` | Devices, the primary training device and queued workouts; send to the watch (primary device by default, skips duplicates) |
+| `get_interval_stats(activity_id)` | Rep times, **median**, mean, best/worst, fade, per-set medians, strokes, HR and untimed gaps. Uses Garmin's warm-up/cool-down labels to keep those laps out |
+| `get_activity_hr_series(activity_id)` | HR per minute plus data-quality stats (dropouts, jumps) |
+| `get_daily_metrics(day)` / `get_weight(start, end)` | Sleep, HRV, readiness (including the morning reading), body battery and resting HR for any date; weigh-ins |
+| `edit_logged_exercise_sets(activity_id, changes)` / `update_activity` | Fix exercises, reps or weights recorded in a strength session; rename an activity or set its notes |
+
+**Step format** (one object per step; `get_workout_types` returns the full reference):
+
+```json
+[
+  {"type": "warmup", "distance": 300, "description": "300 easy"},
+  {"repeat": 4, "steps": [{"distance": 100, "description": "on 2:00"}, {"rest": 15}]},
+  {"rest": 60},
+  {"rest": "lap", "description": "GET KICKBOARD - press LAP"},
+  {"time": "5:00", "target": {"hr": [130, 145]}},
+  {"exercise": "PULL_UP/BAND_ASSISTED_PULL_UP", "reps": 12, "weight_lb": -40},
+  {"exercise": "PLANK/SIDE_PLANK", "time": 30, "bodyweight": true},
+  {"type": "cooldown", "distance": 200, "stroke": "any"}
+]
+```
+
+A step ends on exactly one of `distance`, `time` (`"m:ss"` or seconds), `reps`, `lap_button` or `calories`. Targets: `hr`, `hr_zone`, `power`, `power_zone`, `cadence`, `pace` (per km / mi / 100m / 100yd), `swim_intensity`. Swim steps take `stroke` and `equipment`, and swim distances use the pool's unit. A negative strength weight means machine assistance. Pool unit and weight unit default to the account's unit setting.
+
+An edit, as `edit_workout` receives it:
+
+```json
+[
+  {"op": "update_step", "match": {"type": "rest", "value": 15}, "all": true, "set": {"rest": 10, "description": "10 s"}},
+  {"op": "insert_step", "after": "5", "step": {"rest": "lap", "description": "CHANGE STATION - press LAP"}},
+  {"op": "set_repeat", "paths": ["3", "5", "7"], "iterations": 4},
+  {"op": "move_step", "path": "15.2", "after": "13.2"},
+  {"op": "replace_text", "old": "45 s", "new": "60 s", "within": "4"}
+]
+```
+
+An edit is all or nothing: if any operation fails, the workout is left as it was. Paths are strings, so `"1.10"` stays step 10 of repeat 1. `replace_text` swaps text in step descriptions (every step unless `path`, `paths`, `match` or `within` narrows it; add `"include_workout": true` to change the workout description too) and fails if the text isn't found.
+
+**Safety**
+
+- Every change to a workout, and every correction to logged strength sets, backs up the current Garmin object first (`~/.garminconnect/backups`, or `GARMIN_MCP_BACKUP_DIR`). Workout writes are then read back. If Garmin stored something different, the result has `ok: false` and lists the differences, but the write did happen: inspect it, then fix it or restore the backup. Calendar changes, activity renames and sends to a device return the before and after state instead of a backup.
+- `dry_run=True` on creates and edits shows exactly what would change.
+- `delete_workout` refuses without `confirm=True`.
+- `GARMIN_MCP_READ_ONLY=1` loads only the read tools.
+- Tools carry MCP annotations (`readOnlyHint`, `destructiveHint`) so clients can ask before writes. Tools that overwrite or delete are marked destructive.
+
+**Garmin quirks the builder handles** (each one breaks hand-written payloads):
+
+- Steps must be numbered depth-first through repeat groups. Numbering only the top level makes Garmin silently drop a step from each repeat.
+- A strength exercise name from the wrong category is accepted but stored blank, so names are checked against the FIT exercise taxonomy merged with Garmin's catalog. Garmin's web catalog alone misses valid names.
+- Garmin's web catalog also lists generic names such as `CORE/CORE`, `LEG_RAISE/LEG_RAISE` and `BENCH_PRESS/BENCH_PRESS`, but stores them blank. Those become the bare category (`CORE`) with a warning, and a `match` on `CORE/CORE` finds the blank-named steps. Generic names that are real FIT exercises (`PLANK/PLANK`, `SQUAT/SQUAT`, `PUSH_UP/PUSH_UP`, ...) are kept.
+- Bodyweight steps get `0` weight; without it the watch carries the previous machine's weight forward.
+- Swim distances stay in the pool unit (yards in a yard pool), and swim rests use Garmin's fixed-rest condition.
+- Clones drop the server's estimate fields, which otherwise make Garmin reject the create with HTTP 400.
+- Built steps match what Garmin Connect's own editor stores. Exporting and rebuilding a workout reproduces it field for field.
+- Bad values fail with a clear error instead of a half-built workout: fractional or huge repeat counts, a 0 s rest, HR zones outside 1-5 or power zones outside 1-7, impossible ranges, `"6:63"`, and non-text descriptions.
+- Exporting with `as_spec=True` keeps the workout's weight unit, swim paces per 100 yd or 100 m, and rest steps that carry a target, weight or stroke. The old editor's -1 lb bodyweight marker exports as `bodyweight: true`.
+- Warnings cover: watches skipping the last rest of a repeat group, two press-LAP rests in a row, step text over ~60 characters, a changed time, rep count, weight (in lb or kg) or repeat count that still appears in step text, strength steps with no weight (the watch may prefill the last one), the old -1 lb bodyweight marker, and targets the watch can't measure in that sport (power or cadence in a swim; pace, power or cadence in strength).
+- After an edit, a copy saved on the watch with `send_workout_to_device` stays old; the result says to send it again.
+- Edit workouts instead of creating copies: watches have limited workout storage, and a full watch stops downloading even scheduled workouts.
+
+**Tests** (offline, no Garmin account needed):
+
+```bash
+python -m unittest discover -s tests -t .
+```
 
 ---
 
