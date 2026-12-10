@@ -4,6 +4,9 @@ Garmin Connect MCP server for Claude Desktop.
 Exposes Garmin Connect data as MCP tools so Claude Desktop can fetch real
 fitness metrics on demand: recovery, fitness markers, training load,
 recent activities, running dynamics, stress data, and personal records.
+The garmin_workouts package adds tools to build, edit and schedule structured
+workouts and to correct recorded strength sets (GARMIN_MCP_READ_ONLY=1
+disables them).
 
 Two run modes:
 
@@ -1208,6 +1211,7 @@ def get_workout_detail(workout_id: int) -> dict[str, Any]:
     Get workout_id values from get_workout_library().
     Use this to analyze the exact structure of a planned session, compare
     a completed activity against the plan, or explain what each step requires.
+    To change a workout, use inspect_workout (step paths) and edit_workout.
     """
     client = _get_client()
     raw = _safe(lambda: client.get_workout_by_id(workout_id))
@@ -1242,50 +1246,116 @@ def get_workout_detail(workout_id: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
-def get_training_calendar(year: int = 0, month: int = 0) -> dict[str, Any]:
-    """Planned workouts scheduled on the Garmin Connect calendar for a month.
+def get_training_calendar(year: int = 0, month: int = 0, start_date: str = "",
+                          end_date: str = "") -> dict[str, Any]:
+    """Planned workouts scheduled on the Garmin Connect calendar.
 
-    Defaults to the current month if year/month are 0.
-    Returns one entry per scheduled workout with:
-      - date, workout_id, name, sport, estimated_duration_min
+    Defaults to the current month if year/month are 0. Pass start_date and
+    end_date (YYYY-MM-DD) instead for a range of up to 366 days, across
+    months; when given they take precedence over year/month.
+
+    Returns:
+      - scheduled: one entry per planned workout with date, workout_id,
+        name, sport, estimated_duration_min and schedule_id (the calendar
+        entry, for reschedule_workout / unschedule_workout); count is their
+        number
+      - other_items: everything else on the calendar in the range
+        (completed activities, weigh-ins, events...) with item_type, date,
+        name and the item's own id; never a workout_id
+      - incomplete / failed_months: set when a month could not be fetched,
+        so a partial result is never mistaken for a complete one
 
     Use this to see what's planned ahead, spot gaps, and align suggestions
     with the existing schedule. Combine with get_workout_detail() to inspect
     specific sessions.
     """
     today = date.today()
-    y = year if year > 0 else today.year
-    m = month if month > 0 else today.month
-
+    if start_date or end_date:
+        try:
+            first = date.fromisoformat(start_date) if start_date else today
+            last = date.fromisoformat(end_date) if end_date else first + timedelta(days=30)
+        except ValueError:
+            return {"error": "start_date / end_date must be YYYY-MM-DD"}
+        if last < first:
+            first, last = last, first
+        if (last - first).days > 366:
+            return {"error": "date range is limited to 366 days; split it into smaller ranges"}
+    else:
+        y = year if year > 0 else today.year
+        m = month if month > 0 else today.month
+        first = date(y, m, 1)
+        last = (date(y + (m == 12), m % 12 + 1, 1)) - timedelta(days=1)
     client = _get_client()
-    raw = _safe(lambda: client.get_scheduled_workouts(y, m))
 
-    items: list[Any] = []
-    if isinstance(raw, list):
-        items = raw
-    elif isinstance(raw, dict):
-        for key in ("calendarItems", "scheduledWorkouts", "items"):
-            if key in raw and isinstance(raw[key], list):
-                items = raw[key]
-                break
+    months = []
+    y, m = first.year, first.month
+    while (y, m) <= (last.year, last.month):
+        months.append((y, m))
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
+    seen: set[Any] = set()
     entries: list[dict[str, Any]] = []
-    for item in items:
-        if not isinstance(item, dict):
+    others: list[dict[str, Any]] = []
+    failed: list[dict[str, str]] = []
+    for y, m in months:
+        try:
+            raw = client.get_scheduled_workouts(y, m)
+        except Exception as e:
+            if type(e).__name__ in {"GarminConnectAuthenticationError", "GarminConnectTooManyRequestsError"}:
+                raise
+            failed.append({"month": f"{y}-{m:02d}", "error": f"{type(e).__name__}: {e}"})
             continue
-        date_val = item.get("date") or item.get("calendarDate")
-        workout = item.get("workout") or item
-        secs = workout.get("estimatedDurationInSecs") or 0
-        entries.append({
-            "date": date_val,
-            "workout_id": workout.get("workoutId") or item.get("id"),
-            "name": workout.get("workoutName") or item.get("title"),
-            "sport": (workout.get("sportType") or {}).get("sportTypeKey") or item.get("sport"),
-            "estimated_duration_min": _round(secs / 60, 0) if secs else None,
-        })
-
+        items: list[Any] = []
+        if isinstance(raw, list):
+            items = raw
+        elif isinstance(raw, dict):
+            for key in ("calendarItems", "scheduledWorkouts", "items"):
+                if key in raw and isinstance(raw[key], list):
+                    items = raw[key]
+                    break
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            date_val = item.get("date") or item.get("calendarDate")
+            if not date_val or not (first.isoformat() <= date_val[:10] <= last.isoformat()):
+                continue
+            key = (item.get("id"), date_val)
+            if key in seen:
+                continue
+            seen.add(key)
+            workout = item.get("workout") or item
+            item_type = item.get("itemType")
+            sport = ((workout.get("sportType") or {}).get("sportTypeKey")
+                     or item.get("sportTypeKey") or item.get("sport"))
+            # Planned sessions: library workouts ("workout") and anything else that
+            # carries a workout id (e.g. Garmin Coach plan items); not activities.
+            planned = item_type == "workout" or (item_type != "activity" and workout.get("workoutId"))
+            if not planned:
+                others.append({"date": date_val, "item_type": item_type, "id": item.get("id"),
+                               "name": item.get("title") or workout.get("workoutName"), "sport": sport})
+                continue
+            secs = workout.get("estimatedDurationInSecs") or 0
+            entries.append({
+                "date": date_val,
+                "workout_id": workout.get("workoutId"),
+                "name": workout.get("workoutName") or item.get("title"),
+                "sport": sport,
+                "estimated_duration_min": _round(secs / 60, 0) if secs else None,
+                "schedule_id": item.get("id") if item_type == "workout" else None,
+                "item_type": item_type,
+            })
+    if failed and len(failed) == len(months):
+        return {"error": "could not read the calendar", "failed_months": failed}
     entries.sort(key=lambda e: e.get("date") or "")
-    return {"year": y, "month": m, "count": len(entries), "scheduled": entries}
+    others.sort(key=lambda e: e.get("date") or "")
+    out: dict[str, Any] = {"start": first.isoformat(), "end": last.isoformat(),
+                           "count": len(entries), "scheduled": entries, "other_items": others}
+    if failed:
+        out["incomplete"] = True
+        out["failed_months"] = failed
+    if not (start_date or end_date):
+        out = {"year": first.year, "month": first.month, **out}
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -2355,6 +2425,16 @@ def _safe_section(fn: Callable[[], Any]) -> Any:
         return fn()
     except Exception as e:
         return {"error": f"{type(e).__name__}: {e}"}
+
+
+# ---------------------------------------------------------------------------
+# Workout authoring, scheduling and activity-correction tools
+# (the garmin_workouts package). Set GARMIN_MCP_READ_ONLY=1 to skip the write tools.
+# ---------------------------------------------------------------------------
+
+import garmin_workouts  # noqa: E402  (registers onto the server defined above)
+
+garmin_workouts.register(mcp, _get_client)
 
 
 # ---------------------------------------------------------------------------
