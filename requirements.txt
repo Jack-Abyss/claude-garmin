@@ -1,4 +1,5 @@
 mcp>=1.2,<2
-garminconnect>=0.2.20,<1
+garminconnect>=0.3.7,<1
 curl_cffi>=0.7,<1
 python-dotenv>=1.0,<2
+garmin-fit-sdk>=21.0,<22
