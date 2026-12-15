@@ -325,7 +325,7 @@ def get_recovery() -> dict[str, Any]:
         f_hrv = {d: ex.submit(_safe, lambda dd=d: client.get_hrv_data(dd)) for d in week_dates}
         f_sleep = {d: ex.submit(_safe, lambda dd=d: client.get_sleep_data(dd)) for d in week_dates}
         f_bb = ex.submit(_safe, lambda: client.get_body_battery(week_dates[-1], today))
-        f_rhr = ex.submit(_safe, lambda: client.get_resting_heart_rate(today))
+        f_rhr = ex.submit(_safe, lambda: client.get_rhr_day(today))
 
         readiness_raw = f_readiness.result()
         status_raw = f_status.result()
@@ -928,18 +928,38 @@ def get_stress_data(days: int = 7) -> dict[str, Any]:
 # the most common multisport records; unknown typeIds are still returned
 # with their raw typeLabelKey so nothing is hidden.
 PR_TYPE_LABELS: dict[int, dict[str, str]] = {
-    1:  {"sport": "run",     "label": "1K best time",            "unit": "seconds"},
-    2:  {"sport": "run",     "label": "1 mile best time",        "unit": "seconds"},
-    3:  {"sport": "run",     "label": "5K best time",            "unit": "seconds"},
-    4:  {"sport": "run",     "label": "10K best time",           "unit": "seconds"},
-    5:  {"sport": "run",     "label": "Half marathon best time", "unit": "seconds"},
-    6:  {"sport": "run",     "label": "Marathon best time",      "unit": "seconds"},
-    7:  {"sport": "run",     "label": "Longest run",             "unit": "meters"},
-    8:  {"sport": "bike",    "label": "Longest ride",            "unit": "meters"},
-    9:  {"sport": "bike",    "label": "Best 20-min power",       "unit": "watts"},
-    10: {"sport": "bike",    "label": "Best 1-hour power",       "unit": "watts"},
-    12: {"sport": "general", "label": "Most steps in a day",     "unit": "steps"},
-    13: {"sport": "general", "label": "Most steps in a week",    "unit": "steps"},
+    # ids and meanings from Garmin's /personalrecord-service/personalrecordtype/prtypes
+    1:  {"sport": "run",     "label": "1K best time",                "unit": "seconds"},
+    2:  {"sport": "run",     "label": "1 mile best time",            "unit": "seconds"},
+    3:  {"sport": "run",     "label": "5K best time",                "unit": "seconds"},
+    4:  {"sport": "run",     "label": "10K best time",               "unit": "seconds"},
+    5:  {"sport": "run",     "label": "Half marathon best time",     "unit": "seconds"},
+    6:  {"sport": "run",     "label": "Marathon best time",          "unit": "seconds"},
+    7:  {"sport": "run",     "label": "Longest run",                 "unit": "meters"},
+    8:  {"sport": "bike",    "label": "Longest ride",                "unit": "meters"},
+    9:  {"sport": "bike",    "label": "Most elevation gain in a ride", "unit": "elevation_m"},
+    10: {"sport": "bike",    "label": "Max avg power (20 min)",      "unit": "watts"},
+    11: {"sport": "bike",    "label": "40K best time",               "unit": "seconds"},
+    12: {"sport": "general", "label": "Most steps in a day",         "unit": "steps"},
+    13: {"sport": "general", "label": "Most steps in a week",        "unit": "steps"},
+    14: {"sport": "general", "label": "Most steps in a month",       "unit": "steps"},
+    15: {"sport": "general", "label": "Longest step goal streak",    "unit": "days"},
+    16: {"sport": "general", "label": "Current step goal streak",    "unit": "days"},
+    17: {"sport": "swim",    "label": "Longest pool swim",           "unit": "meters"},
+    18: {"sport": "swim",    "label": "100 m pool best time",        "unit": "seconds"},
+    19: {"sport": "swim",    "label": "100 yd pool best time",       "unit": "seconds"},
+    20: {"sport": "swim",    "label": "400 m pool best time",        "unit": "seconds"},
+    21: {"sport": "swim",    "label": "500 yd pool best time",       "unit": "seconds"},
+    22: {"sport": "swim",    "label": "750 m pool best time",        "unit": "seconds"},
+    23: {"sport": "swim",    "label": "1000 m pool best time",       "unit": "seconds"},
+    24: {"sport": "swim",    "label": "1000 yd pool best time",      "unit": "seconds"},
+    25: {"sport": "swim",    "label": "1500 m pool best time",       "unit": "seconds"},
+    26: {"sport": "swim",    "label": "1650 yd pool best time",      "unit": "seconds"},
+    28: {"sport": "general", "label": "Bench press max weight",      "unit": "grams"},
+    29: {"sport": "general", "label": "Overhead press max weight",   "unit": "grams"},
+    30: {"sport": "general", "label": "Squat max weight",            "unit": "grams"},
+    31: {"sport": "general", "label": "Deadlift max weight",         "unit": "grams"},
+    32: {"sport": "general", "label": "Row max weight",              "unit": "grams"},
 }
 
 
@@ -953,6 +973,12 @@ def _format_pr_value(value: Any, unit: str) -> str | None:
         return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
     if unit == "meters":
         return f"{value / 1000:.2f} km"
+    if unit == "elevation_m":
+        return f"{int(round(value))} m"
+    if unit == "grams":
+        return f"{value / 1000:.1f} kg"
+    if unit == "days":
+        return f"{int(value)} days"
     if unit == "watts":
         return f"{int(value)} W"
     if unit == "steps":
@@ -982,7 +1008,7 @@ def get_personal_records() -> dict[str, Any]:
     a recent performance against their personal history.
     """
     client = _get_client()
-    raw = _safe(lambda: client.get_personal_records(), default=[])
+    raw = _safe(lambda: client.get_personal_record(), default=[])
     if not isinstance(raw, list):
         return {"by_sport": {}, "count": 0}
 
