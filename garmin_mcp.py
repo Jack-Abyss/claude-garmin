@@ -39,7 +39,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Callable
 
 # Light startup imports only: mcp + dotenv (~10 MB).
-# Heavy libraries (garminconnect, curl_cffi, garth) are imported lazily
+# Heavy libraries (garminconnect, curl_cffi) are imported lazily
 # inside _get_client(), so when Claude Desktop spawns the server but the
 # user is not actively asking for Garmin data, the process stays small.
 from dotenv import load_dotenv
@@ -63,16 +63,17 @@ logging.basicConfig(
 )
 log = logging.getLogger("garmin-mcp")
 
-# OAuth tokens live here. garth/garminconnect manage their lifecycle:
+# OAuth tokens live here. garminconnect manages their lifecycle:
 # access tokens auto-refresh, full re-login is only needed if the refresh
 # token expires or is revoked (typically every few months).
 # normpath cleans up the mixed-slash output of expanduser on Windows
 # (turns "C:\Users\me/.garminconnect" into "C:\Users\me\.garminconnect").
 TOKEN_STORE = os.path.normpath(os.path.expanduser("~/.garminconnect"))
 
-# Token files garminconnect/garth may write inside TOKEN_STORE. Current
+# Token files garminconnect may write inside TOKEN_STORE. Current
 # garminconnect (0.3.x) uses a single garmin_tokens.json; the oauth*.json
-# names are the legacy garth layout, cleared defensively.
+# names are the layout of old garminconnect versions (before 0.3, built on
+# garth), cleared defensively.
 _TOKEN_CACHE_FILES = ("garmin_tokens.json", "oauth1_token.json", "oauth2_token.json")
 
 # Exception class name garminconnect raises when Garmin rejects
