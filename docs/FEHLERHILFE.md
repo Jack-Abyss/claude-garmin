@@ -19,6 +19,19 @@
   Get-ChildItem "$env:LOCALAPPDATA\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\logs"
   ```
 - If something is wrong: `.\install.bat -Reconfigure` redoes the setup.
+- **macOS:** quit Claude Desktop with **⌘Q** (closing the window is not enough). The config is at `~/Library/Application Support/Claude/claude_desktop_config.json`, the logs at `~/Library/Logs/Claude/` (look for `mcp-server-garmin.log`):
+  ```bash
+  cat ~/Library/Application\ Support/Claude/claude_desktop_config.json
+  ls ~/Library/Logs/Claude/
+  ```
+  To redo the setup: `./install.command --reconfigure` in Terminal, inside the project folder.
+
+**macOS: "install.command cannot be opened because it is from an unidentified developer"**
+- Right-click `install.command` → **Open** → **Open**. On macOS 15 or newer: **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+- Or open Terminal, `cd` into the project folder and run `bash install.command`.
+
+**macOS: "permission denied" when starting `install.command`**
+- The zip lost the executable flag. Run once in Terminal, inside the project folder: `chmod +x install.command uninstall.command`.
 
 **"Garmin login failed... cached tokens are missing or expired"**
 - Tell Claude *"log me in to Garmin again"* — it opens the browser login page. (Terminal alternative: `python garmin_mcp.py login`.) Tokens expire every few months or if Garmin invalidates the session.
@@ -45,7 +58,15 @@ git pull
 pip install -r requirements.txt --upgrade
 ```
 
-Then restart Claude Desktop.
+On macOS:
+
+```bash
+cd ~/Documents/claude-garmin   # your project folder
+git pull                       # or download and extract the zip again
+./install.command              # installs new dependencies, keeps login and settings
+```
+
+Then restart Claude Desktop. If you use the `.mcpb` extension instead, simply download the [latest garmin.mcpb](https://github.com/VZurvan/claude-garmin/releases/latest/download/garmin.mcpb) and double-click it again.
 
 ---
 
@@ -71,7 +92,13 @@ Optional flags:
 .\uninstall.bat -Force        # skip the confirmation prompt
 ```
 
-To also remove Python or Claude Desktop:
+**macOS:** double-click **`uninstall.command`**. It removes the same things (config entry, tokens, `.venv`, `.env`, unmodified `/activities`) and leaves `uv` and Claude Desktop in place. Options in Terminal:
+```bash
+./uninstall.command --keep-tokens --keep-env --keep-venv --keep-commands --force
+```
+An extension installed from `garmin.mcpb` is removed in Claude Desktop under **Settings → Extensions** (on both systems).
+
+To also remove Python or Claude Desktop (Windows):
 ```powershell
 winget uninstall Python.Python.3.12
 winget uninstall Anthropic.Claude

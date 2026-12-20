@@ -2,23 +2,31 @@
 
 Mit dieser Erweiterung kannst du mit Claude über deine **echten Garmin-Daten** sprechen: Erholung, Training, Aktivitäten, Fitness und Trainingspläne.
 
-Du brauchst kein PowerShell, kein Python und keine Konfigurationsdateien.
+Sie funktioniert auf **Windows** und auf dem **Mac**. Du brauchst kein Terminal, kein Python und keine Konfigurationsdateien.
+
+**Was es kostet:** nichts. Die Erweiterung ist frei (MIT-Lizenz), braucht keinen API-Schlüssel und kein Abo. Du brauchst nur ein Garmin-Connect-Konto und ein Claude-Konto. Claude selbst hat je nach Tarif eigene Nutzungsgrenzen.
 
 ---
 
 ## In 5 Schritten startklar
 
 1. **Claude Desktop installieren** von [claude.ai/download](https://claude.ai/download) und anmelden.
-2. **`garmin.mcpb` herunterladen** von der Seite [Releases](https://github.com/VZurvan/claude-garmin/releases).
+   *Mac:* die geladene Datei öffnen und **Claude** in den Ordner **Programme** ziehen.
+2. **[garmin.mcpb herunterladen](https://github.com/VZurvan/claude-garmin/releases/latest/download/garmin.mcpb)** (ein Klick, die Datei landet in deinem Download-Ordner).
 3. **Doppelklick auf `garmin.mcpb`** → in Claude Desktop auf **Installieren** klicken.
    Die Felder *E-Mail* und *Sprache* sind optional. Trag bei Sprache z. B. `Deutsch` ein.
+   Klappt der Doppelklick nicht, öffne in Claude Desktop **Einstellungen → Erweiterungen** und zieh die Datei in das Fenster.
 4. **Neuen Chat öffnen** und schreiben: *„Verbinde mich mit Garmin“*.
    Im Browser öffnet sich eine Anmeldeseite. Gib dort deine Garmin-E-Mail, dein Passwort und, falls du ihn nutzt, den Bestätigungscode (MFA) ein.
 5. **Fertig!** Klick im Chatfeld auf **+ → garmin** und wähl einen fertigen Befehl aus.
 
-> 🔒 **Dein Passwort** gibst du nur auf der Anmeldeseite im Browser ein, **niemals im Chat**. Es geht direkt an Garmin und wird nirgends gespeichert. Claude speichert nur einen Anmelde-Schlüssel (Token) auf deinem PC, und der hält mehrere Monate.
+> 🔒 **Dein Passwort** gibst du nur auf der Anmeldeseite im Browser ein, **niemals im Chat**. Es geht direkt an Garmin und wird nirgends gespeichert. Claude speichert nur einen Anmelde-Schlüssel (Token) auf deinem Computer, und der hält mehrere Monate.
 
-> ⏳ Der **erste Start** kann etwa eine Minute dauern, weil Claude Desktop Python und die nötigen Pakete einmalig herunterlädt. Meldet Claude Desktop, dass `uv` fehlt, dann führ einmal in PowerShell `winget install astral-sh.uv` aus und starte Claude Desktop neu.
+> ⏳ Der **erste Start** kann etwa eine Minute dauern, weil Claude Desktop Python und die nötigen Pakete einmalig herunterlädt. Meldet Claude Desktop, dass `uv` fehlt, installier es einmal und starte Claude Desktop danach neu:
+> - **Windows:** in PowerShell `winget install astral-sh.uv`
+> - **Mac:** im Programm *Terminal* (⌘ + Leertaste, „Terminal“ tippen) `curl -LsSf https://astral.sh/uv/install.sh | sh`
+>
+> Oder einfacher: einmal das Installationsskript unten ausführen, es richtet `uv` mit ein.
 
 ---
 
@@ -44,6 +52,22 @@ Du brauchst kein PowerShell, kein Python und keine Konfigurationsdateien.
 
 ---
 
+## Alternative: Installation mit Skript
+
+Falls die Erweiterung bei dir nicht startet, gibt es ein Skript, das alles einrichtet. Lade dazu das Projekt als ZIP ([direkter Download](https://github.com/VZurvan/claude-garmin/archive/refs/heads/main.zip)) und entpacke es, z. B. in deinen Dokumente-Ordner. Nutze nur einen der beiden Wege, sonst taucht Garmin in Claude doppelt auf.
+
+**Windows:** Doppelklick auf `install.bat`.
+
+**Mac:**
+1. Doppelklick auf `install.command`. Es öffnet sich ein Terminal-Fenster.
+2. Meldet der Mac *„kann nicht geöffnet werden, da es von einem nicht verifizierten Entwickler stammt“*: Rechtsklick auf `install.command` → **Öffnen** → **Öffnen**. Ab macOS 15 geht das so: **Systemeinstellungen → Datenschutz & Sicherheit**, ganz unten bei `install.command` auf **Dennoch öffnen** klicken.
+3. Das Skript fragt nach deiner Garmin-E-Mail und dann nach dem Passwort. Beim Tippen des Passworts siehst du keine Zeichen, das ist normal. Gespeichert wird nur die E-Mail.
+4. Am Ende Claude Desktop mit **⌘Q** ganz beenden und neu öffnen.
+
+Entfernen geht genauso mit `uninstall.bat` (Windows) bzw. `uninstall.command` (Mac).
+
+---
+
 ## Hilfe bei Problemen
 
 | Problem | Lösung |
@@ -52,6 +76,7 @@ Du brauchst kein PowerShell, kein Python und keine Konfigurationsdateien.
 | Es öffnet sich kein Browserfenster | Claude zeigt dir einen Link (`http://127.0.0.1:…`). Klick ihn an. |
 | „Zu viele Anmeldeversuche“ | Garmin bremst zu viele Anmeldungen kurz aus. Warte 10–15 Minuten. |
 | Viele Werte fehlen (z. B. HRV, Training Readiness) | Ältere Uhren messen diese Werte nicht. Das ist kein Fehler. |
-| Die Erweiterung startet nicht | Starte Claude Desktop ganz neu, auch über das Symbol unten rechts in der Taskleiste. Prüf dann unter *Einstellungen → Erweiterungen*, ob „Garmin Connect“ aktiv ist. |
+| Die Erweiterung startet nicht | Beende Claude Desktop ganz: unter **Windows** auch über das Symbol unten rechts in der Taskleiste, auf dem **Mac** mit **⌘Q**. Öffne es neu und prüf unter *Einstellungen → Erweiterungen*, ob „Garmin Connect“ aktiv ist. |
+| Mac: `install.command` lässt sich nicht öffnen | Siehe Schritt 2 im Abschnitt *Alternative: Installation mit Skript*. |
 
-Lieber die klassische Installation mit Skript? Die steht in der [Installationsanleitung](INSTALLATION.md#quick-install-automated-script) (Englisch).
+Mehr Details stehen in der [Installationsanleitung](INSTALLATION.md) und der [Fehlerhilfe](FEHLERHILFE.md) (beide Englisch).

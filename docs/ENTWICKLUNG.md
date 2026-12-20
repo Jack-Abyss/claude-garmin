@@ -10,7 +10,7 @@
 - [`curl_cffi`](https://github.com/lexiforest/curl_cffi) — required for TLS fingerprinting against Garmin
 - [`python-dotenv`](https://pypi.org/project/python-dotenv/) — `.env` loading
 
-The server runs **only locally** on your PC, over stdio. No Garmin data leaves your machine outside the regular conversation between Claude Desktop (local) and Anthropic's API (when you chat).
+The server runs **only locally** on your computer (Windows or macOS), over stdio. No Garmin data leaves your machine outside the regular conversation between Claude Desktop (local) and Anthropic's API (when you chat).
 
 ---
 
@@ -29,6 +29,7 @@ Every version gets a git tag `vX.Y.Z`. Pushing the tag starts the GitHub Action 
 ## Contributing
 
 Issues and pull requests welcome. Areas of interest:
-- macOS / Linux support (the installer is Windows-only for now; the Python server itself is cross-platform)
+- Linux installer (macOS has `install.command`; on Linux `scripts/install.sh` works but writes to `~/.config/Claude`, untested with a real Claude client)
+- Testing `install.command` on more macOS versions (Intel and Apple Silicon)
 - Additional tools (sleep details, hydration, women's health metrics, swim-specific dynamics)
 - Pinning more activity type keys in the swim/bike/run buckets
