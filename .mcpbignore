@@ -1,5 +1,5 @@
-# Only manifest.json, pyproject.toml, garmin_mcp.py, README.md and LICENSE
-# belong in the .mcpb bundle. Everything else is excluded here.
+# Only manifest.json, pyproject.toml, garmin_mcp.py, garmin_personal_api.py,
+# README.md and LICENSE belong in the .mcpb bundle. Everything else is excluded here.
 .env
 .env.*
 .venv/

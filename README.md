@@ -39,13 +39,14 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | Pfad | Inhalt |
 |---|---|
 | `garmin_mcp.py` | der MCP-Server (alle Tools und Prompts) |
+| `garmin_personal_api.py` | optionale Anmeldung mit Garmins persönlichem API-Schlüssel |
 | `manifest.json`, `pyproject.toml`, `requirements.txt` | Paket-Infos und Abhängigkeiten, auch für das `.mcpb`-Paket |
 | `install.bat`, `uninstall.bat` | Doppelklick-Installer und -Deinstaller für Windows |
 | `install.command`, `uninstall.command` | Doppelklick-Installer und -Deinstaller für macOS |
 | `chronik/` | Trainingschronik-App (`index.html`) und ihre Anleitung |
 | `docs/` | Anleitungen: Schnellstart, Installation, Tools, Fehlerhilfe, Entwicklung |
 | `scripts/` | Skripte: Installation und Deinstallation (PowerShell für Windows, Bash für macOS), `.mcpb` bauen, Release |
-| `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto |
+| `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto; `test_personal_api.py`: Offline-Tests für den API-Schlüssel |
 | `.claude/commands/` | Slash-Befehl `/activities` für Claude Code |
 | `.github/workflows/` | baut bei einem Versions-Tag das Release |
 
@@ -54,6 +55,7 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | Datei | Wofür |
 |---|---|
 | [docs/SCHNELLSTART.md](docs/SCHNELLSTART.md) | Einstieg in 5 Schritten für Windows und Mac (Deutsch) |
+| [docs/API-SCHLUESSEL.md](docs/API-SCHLUESSEL.md) | optional: Anmeldung mit Garmins persönlichem API-Schlüssel, was er kann und was nicht |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Erweiterung, Skript oder manuelle Installation, erneut anmelden (Englisch) |
 | [docs/TOOLS.md](docs/TOOLS.md) | alle Tools und Prompts, Tipps für gute Fragen (Englisch) |
 | [docs/FEHLERHILFE.md](docs/FEHLERHILFE.md) | Probleme lösen, aktualisieren, deinstallieren (Englisch) |

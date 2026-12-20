@@ -22,6 +22,8 @@ Sie funktioniert auf **Windows** und auf dem **Mac**. Du brauchst kein Terminal,
 
 > 🔒 **Dein Passwort** gibst du nur auf der Anmeldeseite im Browser ein, **niemals im Chat**. Es geht direkt an Garmin und wird nirgends gespeichert. Claude speichert nur einen Anmelde-Schlüssel (Token) auf deinem Computer, und der hält mehrere Monate.
 
+> 🔑 **Kein Passwort oder Probleme mit der Anmeldung?** Du kannst zusätzlich Garmins persönlichen API-Schlüssel hinterlegen. Er liefert nur einen Teil der Daten (Aktivitäten, Schlaf, HRV, Body Battery, Stress). Anleitung: [API-SCHLUESSEL.md](API-SCHLUESSEL.md).
+
 > ⏳ Der **erste Start** kann etwa eine Minute dauern, weil Claude Desktop Python und die nötigen Pakete einmalig herunterlädt. Meldet Claude Desktop, dass `uv` fehlt, installier es einmal und starte Claude Desktop danach neu:
 > - **Windows:** in PowerShell `winget install astral-sh.uv`
 > - **Mac:** im Programm *Terminal* (⌘ + Leertaste, „Terminal“ tippen) `curl -LsSf https://astral.sh/uv/install.sh | sh`
