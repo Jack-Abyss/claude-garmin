@@ -25,7 +25,8 @@
       "args": ["run", "--directory", "${__dirname}", "garmin_mcp.py"],
       "env": {
         "GARMIN_EMAIL": "${user_config.garmin_email}",
-        "GARMIN_LANGUAGE": "${user_config.language}"
+        "GARMIN_LANGUAGE": "${user_config.language}",
+        "GARMIN_API_KEY": "${user_config.garmin_api_key}"
       }
     }
   },
@@ -35,6 +36,13 @@
       "title": "Garmin email (optional)",
       "description": "Pre-fills the browser login page. You can leave it empty.",
       "required": false
+    },
+    "garmin_api_key": {
+      "type": "string",
+      "title": "Garmin personal API key (optional)",
+      "description": "Optional alternative to the email login. Create it in Garmin Connect (web) under Settings > Personal API Key. Read-only and limited: activities, sleep, HRV, body battery, stress. Stored in your system keychain.",
+      "required": false,
+      "sensitive": true
     },
     "language": {
       "type": "string",

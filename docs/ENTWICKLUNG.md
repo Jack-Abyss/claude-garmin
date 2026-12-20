@@ -9,6 +9,7 @@
 - [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) — Garmin Connect wrapper
 - [`curl_cffi`](https://github.com/lexiforest/curl_cffi) — required for TLS fingerprinting against Garmin
 - [`python-dotenv`](https://pypi.org/project/python-dotenv/) — `.env` loading
+- `garmin_personal_api.py` — optional read-only client for Garmin's official personal API key (stdlib only, mimics the `garminconnect` methods the tools use). Offline tests: `python -m pytest tests/test_personal_api.py`
 
 The server runs **only locally** on your computer (Windows or macOS), over stdio. No Garmin data leaves your machine outside the regular conversation between Claude Desktop (local) and Anthropic's API (when you chat).
 
