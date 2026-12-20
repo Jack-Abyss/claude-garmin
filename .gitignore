@@ -17,3 +17,7 @@ _scan_*.ps1
 
 # Built extension bundles
 dist/
+
+# Persönliche Claude-Code-Einstellungen
+CLAUDE.local.md
+.claude/settings.local.json

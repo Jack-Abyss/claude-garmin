@@ -21,3 +21,6 @@ uv.lock
 _scan_*
 *.command
 *.sh
+CLAUDE.md
+CLAUDE.local.md
+CHANGELOG.md
