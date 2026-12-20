@@ -12,6 +12,9 @@ Alle wichtigen Änderungen an claude-garmin. Format nach [Keep a Changelog](http
 - Installer und Deinstaller für macOS (`install.command`, `uninstall.command`, `scripts/install.sh`), Einsteiger-Anleitung für Windows und Mac.
 - Eigene Sportarten Skitour (Skitour, Splitboard) und Wandern/Bergsteigen; `get_recent_load` zählt sie mit Höhenmetern.
 
+### Behoben
+- API-Schlüssel-Modus: Aktivitäten in 100er-Blöcken, Body-Battery-Werte, Stress ohne Messung; Haken „Use only the personal API key“ und `garmin_status(diagnose=True)`.
+
 ### Geändert
 - Repo neu geordnet: `docs/`, `scripts/`, `tests/`, kurze README.
 - `garminconnect` ≥ 0.3 vorausgesetzt, keine Abhängigkeit von `garth` mehr.

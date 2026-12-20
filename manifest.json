@@ -26,7 +26,8 @@
       "env": {
         "GARMIN_EMAIL": "${user_config.garmin_email}",
         "GARMIN_LANGUAGE": "${user_config.language}",
-        "GARMIN_API_KEY": "${user_config.garmin_api_key}"
+        "GARMIN_API_KEY": "${user_config.garmin_api_key}",
+        "GARMIN_API_KEY_ONLY": "${user_config.api_key_only}"
       }
     }
   },
@@ -43,6 +44,13 @@
       "description": "Optional alternative to the email login. Create it in Garmin Connect (web) under Settings > Personal API Key. Read-only and limited: activities, sleep, HRV, body battery, stress. Stored in your system keychain.",
       "required": false,
       "sensitive": true
+    },
+    "api_key_only": {
+      "type": "boolean",
+      "title": "Use only the personal API key",
+      "description": "Off (default): the normal Garmin login is used and the API key only fills in when that login is missing or expired. On: only the API key is used (fewer data).",
+      "required": false,
+      "default": false
     },
     "language": {
       "type": "string",

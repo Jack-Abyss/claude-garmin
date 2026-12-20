@@ -33,7 +33,7 @@ Der Schlüssel kann nur **lesen**, nur **dein eigenes** Konto und läuft nach sp
 
 Standard ist `GARMIN_AUTH=auto`: Hast du dich normal angemeldet, nutzt der Server diese Anmeldung mit allen Daten. Fehlt sie oder ist sie abgelaufen, springt automatisch der API-Schlüssel ein. Claude sagt dir dann, welche Werte fehlen, statt sie zu raten.
 
-Wer nur den Schlüssel nutzen will, setzt in der `.env` die Zeile `GARMIN_AUTH=api_key`. Mit `GARMIN_AUTH=login` wird der Schlüssel nie verwendet.
+Wer nur den Schlüssel nutzen will, setzt in den Einstellungen der Erweiterung den Haken **Use only the personal API key** (bei Skript-Installation: `GARMIN_AUTH=api_key` in der `.env`). Mit `GARMIN_AUTH=login` in der `.env` wird der Schlüssel nie verwendet.
 
 ## Wenn es nicht klappt
 

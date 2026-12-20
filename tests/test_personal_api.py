@@ -187,6 +187,63 @@ def test_unfilled_desktop_placeholder_counts_as_no_key(monkeypatch):
     assert garmin_mcp._personal_api_key() is None
 
 
+def test_unfilled_auth_mode_placeholder_means_auto(monkeypatch):
+    monkeypatch.setenv("GARMIN_AUTH", "${user_config.auth_mode}")
+    assert garmin_mcp._auth_mode() == "auto"
+
+
+def test_api_key_only_checkbox(monkeypatch):
+    monkeypatch.delenv("GARMIN_AUTH", raising=False)
+    monkeypatch.setenv("GARMIN_API_KEY_ONLY", "true")
+    assert garmin_mcp._auth_mode() == "api_key"
+    monkeypatch.setenv("GARMIN_API_KEY_ONLY", "false")
+    assert garmin_mcp._auth_mode() == "auto"
+
+
 def test_tool_count_unchanged():
     tools = asyncio.run(garmin_mcp.mcp.list_tools())
     assert len(tools) == 28
+
+
+def test_probe_reports_shape_not_values():
+    t = FakeTransport({"/activitylist-service/": (200, [{"activityId": 123, "activityName": "Geheim"}])})
+    c = gpa.PersonalApiClient(FAKE_KEY, transport=t)
+    probe = c.probe()
+    first = probe[0]
+    assert first["status"] == 200 and first["length"] == 1
+    assert first["item_keys"] == ["activityId", "activityName"]
+    assert "Geheim" not in json.dumps(probe) and "123" not in json.dumps(probe)
+    assert any(p.get("status") == 404 for p in probe)
+
+
+def test_negative_stress_means_no_data():
+    assert garmin_mcp._non_negative(-1) is None
+    assert garmin_mcp._non_negative(27) == 27
+
+
+def test_activities_are_paged_in_chunks_of_100():
+    calls = []
+
+    class T(FakeTransport):
+        def __call__(self, method, url, headers):
+            if url.endswith(gpa.TOKEN_PATH):
+                return super().__call__(method, url, headers)
+            calls.append(url)
+            n = 100 if "start=0&" in url else 30
+            return 200, json.dumps([{"activityId": i} for i in range(n)]).encode()
+
+    c = gpa.PersonalApiClient(FAKE_KEY, transport=T({}))
+    assert len(c.get_activities(0, 200)) == 130
+    assert all("limit=100" in u for u in calls) and len(calls) == 2
+
+
+def test_body_battery_levels_from_values_array():
+    t = FakeTransport({"/wellness-service/wellness/bodyBattery/": (
+        200, [{"charged": 40, "bodyBatteryValuesArray": [[1, 30], [2, 85], [3, 60]]}])})
+    day = gpa.PersonalApiClient(FAKE_KEY, transport=t).get_body_battery("2026-12-19", "2026-12-20")[0]
+    assert (day["highestBatteryLevel"], day["lowestBatteryLevel"], day["endOfDayBatteryLevel"]) == (85, 30, 60)
+
+
+def test_probe_methods_never_raises():
+    c = gpa.PersonalApiClient(FAKE_KEY, transport=FakeTransport({}))
+    assert all("ok" in m for m in c.probe_methods())

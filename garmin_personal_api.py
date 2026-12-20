@@ -52,6 +52,7 @@ _TOKEN_MARGIN_S = 10 * 60
 # Assumed lifetime when the token carries no readable `exp` claim.
 _DEFAULT_TOKEN_TTL_S = 23 * 3600
 _TIMEOUT_S = 30
+_ACTIVITY_PAGE = 100
 
 # HTTP statuses that mean "this endpoint is not part of the personal API"
 # (or not for this day). They become missing data, not a failed tool.
@@ -128,6 +129,48 @@ def _extract_token(body: bytes) -> str:
                 return value.strip()
         return ""
     return text.strip('"')
+
+
+def _shape(data: Any) -> dict[str, Any]:
+    """Describe JSON structure without values: type, keys, list length."""
+    if isinstance(data, dict):
+        out: dict[str, Any] = {"type": "object", "keys": sorted(data)[:40]}
+        nested = {k: sorted(v)[:25] for k, v in data.items() if isinstance(v, dict)}
+        if nested:
+            out["nested_keys"] = dict(list(nested.items())[:6])
+        lists = {k: len(v) for k, v in data.items() if isinstance(v, list)}
+        if lists:
+            out["list_lengths"] = lists
+        return out
+    if isinstance(data, list):
+        out = {"type": "list", "length": len(data)}
+        if data and isinstance(data[0], dict):
+            out["item_keys"] = sorted(data[0])[:40]
+            nested = {k: sorted(v)[:25] for k, v in data[0].items() if isinstance(v, dict)}
+            if nested:
+                out["item_nested_keys"] = dict(list(nested.items())[:6])
+        return out
+    return {"type": type(data).__name__}
+
+
+def _add_body_battery_levels(day: dict[str, Any]) -> None:
+    """Derive highest / lowest / latest level from bodyBatteryValuesArray.
+
+    Entries look like [timestamp_ms, level] (sometimes with extra fields);
+    the level is the last number between 0 and 100 in each entry.
+    """
+    levels: list[float] = []
+    for entry in day.get("bodyBatteryValuesArray") or []:
+        if not isinstance(entry, list):
+            continue
+        for v in reversed(entry[1:]):
+            if isinstance(v, (int, float)) and 0 <= v <= 100:
+                levels.append(v)
+                break
+    if levels:
+        day.setdefault("highestBatteryLevel", max(levels))
+        day.setdefault("lowestBatteryLevel", min(levels))
+        day.setdefault("endOfDayBatteryLevel", levels[-1])
 
 
 class PersonalApiClient:
@@ -225,10 +268,23 @@ class PersonalApiClient:
 
     def get_activities(self, start: int = 0, limit: int = 20,
                        activitytype: str | None = None) -> Any:
-        params: dict[str, Any] = {"start": str(start), "limit": str(limit)}
-        if activitytype:
-            params["activityType"] = activitytype
-        return self._get("/activitylist-service/activities/search/activities", params)
+        # The personal host returns at most ~100 activities per call (and may
+        # reject larger limits), so page through in chunks.
+        out: list[Any] = []
+        offset = start
+        while len(out) < limit:
+            chunk = min(_ACTIVITY_PAGE, limit - len(out))
+            params: dict[str, Any] = {"start": str(offset), "limit": str(chunk)}
+            if activitytype:
+                params["activityType"] = activitytype
+            page = self._get("/activitylist-service/activities/search/activities", params)
+            if not isinstance(page, list) or not page:
+                break
+            out.extend(page)
+            if len(page) < chunk:
+                break
+            offset += len(page)
+        return out
 
     def get_activity(self, activity_id: int | str) -> Any:
         return self._get(f"/activity-service/activity/{int(activity_id)}")
@@ -263,10 +319,15 @@ class PersonalApiClient:
         return data
 
     def get_body_battery(self, startdate: str, enddate: str | None = None) -> Any:
-        return self._get(
+        data = self._get(
             "/wellness-service/wellness/bodyBattery/reports/daily",
             {"startDate": startdate, "endDate": enddate or startdate},
         )
+        if isinstance(data, list):
+            for day in data:
+                if isinstance(day, dict):
+                    _add_body_battery_levels(day)
+        return data
 
     def get_resting_heart_rate(self, cdate: str) -> Any:
         data = self._get("/wellness-service/wellness/dailyHeartRate", {"date": cdate})
@@ -288,6 +349,119 @@ class PersonalApiClient:
         if isinstance(item, dict) and isinstance(item.get("values"), dict):
             return {**item["values"], "calendarDate": item.get("calendarDate", cdate)}
         return item
+
+    def probe(self) -> list[dict[str, Any]]:
+        """Call known endpoints and report only status codes and data shape.
+
+        For debugging which paths the personal host serves. Returns field
+        names, list lengths and HTTP status, never the values themselves.
+        """
+        from datetime import date, timedelta
+
+        today = date.today()
+        d1 = (today - timedelta(days=1)).isoformat()
+        d7 = (today - timedelta(days=7)).isoformat()
+        d30 = (today - timedelta(days=30)).isoformat()
+        t = today.isoformat()
+        acts = "/activitylist-service/activities/search/activities"
+        checks: list[tuple[str, dict[str, Any] | None]] = [
+            (acts, {"start": "0", "limit": "5"}),
+            (acts, {"limit": "5"}),
+            (acts, {"startDate": d30, "endDate": t, "limit": "5"}),
+            (acts, None),
+            ("/activitylist-service/activities/search/activities/", {"start": "0", "limit": "5"}),
+            (f"/hrv-service/hrv/{d1}", None),
+            (f"/hrv-service/hrv/daily/{d7}/{t}", None),
+            ("/sleep-service/sleep/dailySleep", {"date": d1}),
+            ("/sleep-service/sleep/dailySleepSummariesByDate", {"startDate": d7, "endDate": t}),
+            ("/wellness-service/wellness/bodyBattery/reports/daily", {"startDate": d7, "endDate": t}),
+            ("/wellness-service/wellness/dailyHeartRate", {"date": d1}),
+            ("/usersummary-service/usersummary/daily", {"calendarDate": d1}),
+            ("/usersummary-service/v2/dailysummaries", {"startDate": d7, "endDate": t}),
+            (f"/usersummary-service/stats/stress/daily/{d7}/{t}", None),
+            (f"/wellness-service/wellness/dailyStress/{d1}", None),
+            (f"/usersummary-service/stats/steps/daily/{d7}/{t}", None),
+            ("/userprofile-service/userprofile/settings", None),
+            (f"/wellnessactivity-service/activity/summary/range/{d30}/{t}", None),
+        ]
+        out: list[dict[str, Any]] = []
+        for path, params in checks:
+            url = self._host + path
+            if params:
+                url += "?" + urllib.parse.urlencode(params)
+            entry: dict[str, Any] = {"path": path, "params": sorted(params) if params else []}
+            try:
+                status, body = self._transport(
+                    "GET", url,
+                    {"Authorization": f"Bearer {self._access_token()}", "Accept": "application/json"},
+                )
+            except PersonalApiError as e:
+                entry["error"] = str(e)
+                out.append(entry)
+                continue
+            entry["status"] = status
+            try:
+                data = json.loads(body) if body.strip() else None
+            except ValueError:
+                data = None
+                entry["body"] = "not JSON"
+            if not 200 <= status < 300:
+                # Garmin's error text (no personal data), shortened.
+                entry["error_text"] = body.decode("utf-8", "replace")[:160]
+            entry.update(_shape(data))
+            out.append(entry)
+        return out
+
+    def probe_methods(self) -> list[dict[str, Any]]:
+        """Run the client methods the tools use; report shape and fill rate only."""
+        from datetime import date, timedelta
+
+        today = date.today()
+        d1 = (today - timedelta(days=1)).isoformat()
+        d7 = (today - timedelta(days=7)).isoformat()
+        t = today.isoformat()
+
+        def filled(items: Any, key: str) -> Any:
+            if isinstance(items, list):
+                return sum(1 for i in items if isinstance(i, dict) and i.get(key) is not None)
+            return None
+
+        checks: list[tuple[str, Callable[[], Any], Callable[[Any], dict[str, Any]]]] = [
+            ("get_activities(0,200)", lambda: self.get_activities(0, 200),
+             lambda r: {"len": len(r) if isinstance(r, list) else None,
+                        "with_startTimeLocal": filled(r, "startTimeLocal")}),
+            ("get_sleep_data(yesterday)", lambda: self.get_sleep_data(d1),
+             lambda r: {"has_dto": isinstance(r, dict) and "dailySleepDTO" in r,
+                        "sleepTimeSeconds_set": isinstance(r, dict) and
+                        (r.get("dailySleepDTO") or {}).get("sleepTimeSeconds") is not None}),
+            ("get_sleep_data(today)", lambda: self.get_sleep_data(t),
+             lambda r: {"has_dto": isinstance(r, dict) and "dailySleepDTO" in r,
+                        "sleepTimeSeconds_set": isinstance(r, dict) and
+                        (r.get("dailySleepDTO") or {}).get("sleepTimeSeconds") is not None}),
+            ("get_body_battery(7d)", lambda: self.get_body_battery(d7, t),
+             lambda r: {"len": len(r) if isinstance(r, list) else None,
+                        "charged_set": filled(r, "charged"),
+                        "levels_set": filled(r, "highestBatteryLevel"),
+                        "last_item_charged_set": isinstance(r, list) and bool(r)
+                        and isinstance(r[-1], dict) and r[-1].get("charged") is not None}),
+            ("get_resting_heart_rate(today)", lambda: self.get_resting_heart_rate(t),
+             lambda r: {"set": r is not None}),
+            ("get_resting_heart_rate(yesterday)", lambda: self.get_resting_heart_rate(d1),
+             lambda r: {"set": r is not None}),
+            ("get_hrv_data(yesterday)", lambda: self.get_hrv_data(d1),
+             lambda r: {"type": type(r).__name__}),
+        ]
+        out: list[dict[str, Any]] = []
+        for name, call, describe in checks:
+            entry: dict[str, Any] = {"method": name}
+            try:
+                entry.update(describe(call()))
+                entry["ok"] = True
+            except Exception as e:  # noqa: BLE001 - diagnostics
+                entry["ok"] = False
+                entry["error"] = f"{type(e).__name__}: {e}"[:200]
+            out.append(entry)
+        return out
 
     def __getattr__(self, name: str) -> Any:
         # Any other garminconnect method (training status, VO2max, gear, ...)

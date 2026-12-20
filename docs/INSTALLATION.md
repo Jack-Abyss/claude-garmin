@@ -254,7 +254,7 @@ Garmin logins last for months, but eventually expire. You don't need the termina
 
 ## Optional: Garmin personal API key
 
-As a second, optional sign-in the server accepts Garmin's official personal API key (Garmin Connect web → Settings → Personal API Key). Put it into the extension setting *Garmin personal API key* (stored in the OS keychain) or into `.env` as `GARMIN_API_KEY=...`. With the default `GARMIN_AUTH=auto` the normal login is used when present and the key only fills in when that login is missing or expired; `GARMIN_AUTH=api_key` uses only the key, `GARMIN_AUTH=login` never uses it.
+As a second, optional sign-in the server accepts Garmin's official personal API key (Garmin Connect web → Settings → Personal API Key). Put it into the extension setting *Garmin personal API key* (stored in the OS keychain) or into `.env` as `GARMIN_API_KEY=...`. With the default `GARMIN_AUTH=auto` the normal login is used when present and the key only fills in when that login is missing or expired; the checkbox *Use only the personal API key* (or `GARMIN_AUTH=api_key` in `.env`) uses only the key, `GARMIN_AUTH=login` never uses it.
 
 The key is read-only and covers only activities, sleep, HRV, body battery, stress and resting heart rate. Tools that need more (training status, records, gear, plans, ...) answer with `available: false` instead of empty data. Details in German: [API-SCHLUESSEL.md](API-SCHLUESSEL.md).
 

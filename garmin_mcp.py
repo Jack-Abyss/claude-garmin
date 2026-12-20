@@ -142,9 +142,37 @@ _API_KEY_LIMITS = (
 )
 
 
+_SERVER_STARTED = datetime.now().isoformat(timespec="seconds")
+
+
+def _auth_config() -> dict[str, Any]:
+    """What the server sees of the sign-in settings (never the key itself)."""
+    raw = (os.environ.get("GARMIN_AUTH") or "").strip()
+    if raw.startswith("${"):
+        seen = "(not set)"
+    elif raw.lower() in _AUTH_MODES or not raw:
+        seen = raw.lower() or "(empty)"
+    else:
+        seen = "(unrecognized value)"
+    key_raw = (os.environ.get("GARMIN_API_KEY") or "").strip()
+    return {
+        "sign_in_method_setting": seen,
+        "api_key_only_checkbox": (os.environ.get("GARMIN_API_KEY_ONLY") or "").strip().lower() == "true",
+        "effective_mode": _auth_mode(),
+        "api_key_configured": _personal_api_key() is not None,
+        "api_key_placeholder": key_raw.startswith("${"),
+        "server_started": _SERVER_STARTED,
+    }
+
+
 def _auth_mode() -> str:
-    mode = (os.environ.get("GARMIN_AUTH") or "auto").strip().lower()
-    return mode if mode in _AUTH_MODES else "auto"
+    """GARMIN_AUTH (.env) wins; else the extension checkbox GARMIN_API_KEY_ONLY."""
+    mode = (os.environ.get("GARMIN_AUTH") or "").strip().lower()
+    if mode in _AUTH_MODES:
+        return mode
+    if (os.environ.get("GARMIN_API_KEY_ONLY") or "").strip().lower() in ("true", "1", "yes"):
+        return "api_key"
+    return "auto"
 
 
 def _personal_api_key() -> str | None:
@@ -596,12 +624,16 @@ def garmin_login() -> dict[str, Any]:
 
 
 @mcp.tool()
-def garmin_status() -> dict[str, Any]:
+def garmin_status(diagnose: bool = False) -> dict[str, Any]:
     """Check whether the Garmin connection works, and what to do if not.
 
     Use this first when the user is new, asks whether Garmin is connected,
     or after `garmin_login` to confirm the browser login finished. Returns
     `logged_in`, the account name when available, and a `next_step` hint.
+
+    `diagnose=True` (only with the personal API key) probes the personal
+    API endpoints and returns HTTP status and field names, no values. Use
+    it only when the user or a developer asks to debug empty data.
     """
     global _client
     sess = _login_session
@@ -627,6 +659,7 @@ def garmin_status() -> dict[str, Any]:
             "logged_in": False,
             "reason": str(e),
             "next_step": "Call garmin_login to open the browser login page.",
+            "config": _auth_config(),
         }
         if sess is not None and sess.state == "error":
             out["last_login_error"] = sess.message
@@ -637,11 +670,21 @@ def garmin_status() -> dict[str, Any]:
                 "Garmin Connect (it may be wrong, deleted or expired)."
             )
         return out
+    if _is_api_key_client(client) and diagnose:
+        return {
+            "logged_in": True,
+            "auth_mode": "api_key",
+            "config": _auth_config(),
+            "probe": client.probe(),
+            "methods": client.probe_methods(),
+            "note": "Status codes and field names only, no values.",
+        }
     if _is_api_key_client(client):
         return {
             "logged_in": True,
             "auth_mode": "api_key",
             "limits": _API_KEY_LIMITS,
+            "config": _auth_config(),
             "next_step": (
                 "Connected via the personal API key. Suggest a first question, "
                 "e.g. 'Summarize my last 7 days of training' or 'How did I "
@@ -652,6 +695,7 @@ def garmin_status() -> dict[str, Any]:
     return {
         "logged_in": True,
         "auth_mode": "login",
+        "config": _auth_config(),
         "account_name": name,
         "token_cache": TOKEN_STORE,
         "next_step": (
@@ -712,6 +756,11 @@ def _full_login_only(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[st
             }
         return fn(*args, **kwargs)
     return wrapper
+
+
+def _non_negative(value: Any) -> Any:
+    """Garmin marks missing readings with negative numbers; treat them as None."""
+    return None if isinstance(value, (int, float)) and value < 0 else value
 
 
 def _today_iso() -> str:
@@ -911,9 +960,17 @@ def get_recovery() -> dict[str, Any]:
     # --- Body battery (today) ---
     body_battery: dict[str, Any] | None = None
     if isinstance(body_battery_raw, list) and body_battery_raw:
-        latest = body_battery_raw[-1] if isinstance(body_battery_raw[-1], dict) else None
+        # Most recent day that has data (today's entry is often still empty).
+        with_data = [
+            d for d in body_battery_raw
+            if isinstance(d, dict) and d.get("charged") is not None
+        ]
+        latest = with_data[-1] if with_data else (
+            body_battery_raw[-1] if isinstance(body_battery_raw[-1], dict) else None
+        )
         if latest:
             body_battery = {
+                "date": latest.get("date") or latest.get("calendarDate"),
                 "charged": latest.get("charged"),
                 "drained": latest.get("drained"),
                 "highest": latest.get("highestBatteryLevel") or latest.get("highest"),
@@ -1479,7 +1536,8 @@ def get_stress_data(days: int = 7) -> dict[str, Any]:
                 continue
             daily.append({
                 "date": d,
-                "stress_avg": raw.get("avgStressLevel") or raw.get("overallStressLevel"),
+                # Garmin uses -1 / -2 for "no data".
+                "stress_avg": _non_negative(raw.get("avgStressLevel") or raw.get("overallStressLevel")),
                 "max_stress": raw.get("maxStressLevel"),
                 "rest_minutes": _round((raw.get("restStressDuration") or 0) / 60, 1),
                 "low_minutes": _round((raw.get("lowStressDuration") or 0) / 60, 1),
