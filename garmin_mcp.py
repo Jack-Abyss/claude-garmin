@@ -640,14 +640,22 @@ RUN_TYPES = {"running", "treadmill_running", "trail_running", "track_running", "
 STRENGTH_TYPES = {"strength_training", "indoor_climbing", "bouldering"}
 MINDFULNESS_TYPES = {"yoga", "pilates", "meditation", "breathwork", "mindfulness"}
 HIIT_TYPES = {"hiit", "cardio", "indoor_cardio", "fitness_equipment"}
-WALK_TYPES = {"walking", "indoor_walking", "hiking"}
+SKITOUR_TYPES = {
+    "backcountry_skiing",
+    "backcountry_skiing_snowboarding_ws",
+    "backcountry_snowboarding",
+    "splitboarding",
+}
+HIKE_TYPES = {"hiking", "mountaineering"}
+WALK_TYPES = {"walking", "indoor_walking"}
 OTHER_TYPES = {"other", "elliptical", "stair_climbing", "rowing", "indoor_rowing"}
 
 
 def _bucket(type_key: str | None) -> str | None:
     """Map a Garmin activity typeKey to a coarse sport bucket.
 
-    Returns one of: swim, bike, run, strength, mindfulness, hiit, walk, other.
+    Returns one of: swim, bike, run, skitour, hike, strength, mindfulness,
+    hiit, walk, other.
     Returns None only if the type_key is missing entirely.
     """
     if not type_key:
@@ -658,6 +666,10 @@ def _bucket(type_key: str | None) -> str | None:
         return "bike"
     if type_key in RUN_TYPES:
         return "run"
+    if type_key in SKITOUR_TYPES:
+        return "skitour"
+    if type_key in HIKE_TYPES:
+        return "hike"
     if type_key in STRENGTH_TYPES:
         return "strength"
     if type_key in MINDFULNESS_TYPES:
@@ -1033,10 +1045,11 @@ def _fetch_recent_activities(client: Any, days: int) -> list[dict[str, Any]]:
 def get_recent_load(days: int = 28) -> dict[str, Any]:
     """Training load aggregated by sport over the last `days` days.
 
-    For each of swim / bike / run returns:
+    For each of swim / bike / run / skitour / hike returns:
       - session count
       - total km
       - total minutes and hours
+      - total elevation gain in meters (summed where Garmin reports it)
       - average heart rate across sessions that have HR data
 
     Default window is 28 days (roughly a training block). Use this for
@@ -1047,9 +1060,11 @@ def get_recent_load(days: int = 28) -> dict[str, Any]:
     activities = _fetch_recent_activities(client, days)
 
     buckets: dict[str, dict[str, Any]] = {
-        "swim": {"sessions": 0, "total_km": 0.0, "total_minutes": 0.0, "hr_sum": 0.0, "hr_count": 0},
-        "bike": {"sessions": 0, "total_km": 0.0, "total_minutes": 0.0, "hr_sum": 0.0, "hr_count": 0},
-        "run":  {"sessions": 0, "total_km": 0.0, "total_minutes": 0.0, "hr_sum": 0.0, "hr_count": 0},
+        sport: {
+            "sessions": 0, "total_km": 0.0, "total_minutes": 0.0,
+            "elevation_gain_m": 0.0, "hr_sum": 0.0, "hr_count": 0,
+        }
+        for sport in ("swim", "bike", "run", "skitour", "hike")
     }
     for activity in activities:
         bucket = buckets.get(activity["sport"])
@@ -1060,6 +1075,8 @@ def get_recent_load(days: int = 28) -> dict[str, Any]:
             bucket["total_km"] += activity["distance_km"]
         if activity.get("duration_min"):
             bucket["total_minutes"] += activity["duration_min"]
+        if activity.get("elevation_gain_m"):
+            bucket["elevation_gain_m"] += activity["elevation_gain_m"]
         if activity.get("hr_avg"):
             bucket["hr_sum"] += activity["hr_avg"]
             bucket["hr_count"] += 1
@@ -1071,6 +1088,7 @@ def get_recent_load(days: int = 28) -> dict[str, Any]:
             "total_km": _round(bucket["total_km"], 2),
             "total_minutes": _round(bucket["total_minutes"], 1),
             "total_hours": _round(bucket["total_minutes"] / 60, 2) if bucket["total_minutes"] else 0,
+            "elevation_gain_m": _round(bucket["elevation_gain_m"], 0),
             "avg_hr": _round(bucket["hr_sum"] / bucket["hr_count"], 0) if bucket["hr_count"] else None,
         }
 
@@ -1085,9 +1103,11 @@ def get_recent_load(days: int = 28) -> dict[str, Any]:
 def get_activities(days: int = 14) -> dict[str, Any]:
     """List recent activities of every sport with normalized details.
 
-    Covers swim/bike/run AND strength, yoga, mindfulness, HIIT, walk, etc.
+    Covers swim/bike/run, ski touring, hiking AND strength, yoga,
+    mindfulness, HIIT, walk, etc.
     Each activity includes:
-      - sport (swim/bike/run/strength/mindfulness/hiit/walk/other), date,
+      - sport (swim/bike/run/skitour/hike/strength/mindfulness/hiit/walk/
+        other), date,
         duration_min, distance_km (when applicable), hr_avg, hr_max
       - elevation_gain_m, elevation_loss_m, elevation_min_m,
         elevation_max_m, te_aerobic, te_anaerobic, training_load
