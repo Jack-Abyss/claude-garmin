@@ -18,7 +18,7 @@
       - Store/UWP: %LOCALAPPDATA%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude\
       - Classic:   %APPDATA%\Claude\
 
-    To uninstall later: uninstall.bat (or .\uninstall.ps1)
+    To uninstall later: uninstall.bat (or .\scripts\uninstall.ps1)
 
 .PARAMETER SkipPythonInstall   Do not install Python even if missing.
 .PARAMETER SkipClaudeInstall   Do not install Claude Desktop even if missing.
@@ -34,8 +34,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ProjectDir = $PSScriptRoot
-if (-not $ProjectDir) { $ProjectDir = (Get-Location).Path }
+# The scripts live in scripts\, the project (requirements.txt, .venv, .env) one level up.
+$ProjectDir = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
 
 function Write-Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Write-Ok([string]$msg)   { Write-Host "    [OK]  $msg" -ForegroundColor Green }
@@ -424,7 +424,7 @@ Write-Host "  4. Try: 'How's my recovery today?'"
 Write-Host "  5. In Claude Code (new session): /activities  or  /activities 1.12.2025"
 Write-Host ""
 Write-Host "Test the tools directly (without Claude Desktop):"
-Write-Host "  .\.venv\Scripts\python.exe test_tools.py"
+Write-Host "  .\.venv\Scripts\python.exe tests\test_tools.py"
 Write-Host ""
 Write-Host "To re-configure credentials / re-login to Garmin:"
 Write-Host "  .\install.bat -Reconfigure"

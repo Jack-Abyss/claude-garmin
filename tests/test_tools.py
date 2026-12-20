@@ -6,16 +6,20 @@ Useful to verify that the Garmin login works and real data is flowing
 before wiring the server into Claude Desktop.
 
 Usage:
-    python test_tools.py            # run all tools
-    python test_tools.py recovery   # only get_recovery
-    python test_tools.py fitness    # only get_fitness
+    python tests/test_tools.py            # run all tools
+    python tests/test_tools.py recovery   # only get_recovery
+    python tests/test_tools.py fitness    # only get_fitness
     ...
 """
 import json
 import sys
 import time
+from pathlib import Path
 
-import garmin_mcp
+# garmin_mcp.py lives in the repo root, one level above tests/.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import garmin_mcp  # noqa: E402
 
 
 def _run(name: str, fn, *args):

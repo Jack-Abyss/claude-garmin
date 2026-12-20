@@ -10,10 +10,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/FaraZurvan/claude-garmin"
+    "url": "https://github.com/VZurvan/claude-garmin"
   },
-  "homepage": "https://github.com/FaraZurvan/claude-garmin",
-  "support": "https://github.com/FaraZurvan/claude-garmin/issues",
+  "homepage": "https://github.com/VZurvan/claude-garmin",
+  "support": "https://github.com/VZurvan/claude-garmin/issues",
   "license": "MIT",
   "keywords": ["garmin", "fitness", "training", "running", "cycling", "triathlon"],
   "privacy_policies": ["https://www.garmin.com/en-US/privacy/connect/"],

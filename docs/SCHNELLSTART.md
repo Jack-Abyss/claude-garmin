@@ -9,7 +9,7 @@ Du brauchst kein PowerShell, kein Python und keine Konfigurationsdateien.
 ## In 5 Schritten startklar
 
 1. **Claude Desktop installieren** von [claude.ai/download](https://claude.ai/download) und anmelden.
-2. **`garmin.mcpb` herunterladen** von der Seite [Releases](https://github.com/FaraZurvan/claude-garmin/releases).
+2. **`garmin.mcpb` herunterladen** von der Seite [Releases](https://github.com/VZurvan/claude-garmin/releases).
 3. **Doppelklick auf `garmin.mcpb`** → in Claude Desktop auf **Installieren** klicken.
    Die Felder *E-Mail* und *Sprache* sind optional. Trag bei Sprache z. B. `Deutsch` ein.
 4. **Neuen Chat öffnen** und schreiben: *„Verbinde mich mit Garmin“*.
@@ -54,4 +54,4 @@ Du brauchst kein PowerShell, kein Python und keine Konfigurationsdateien.
 | Viele Werte fehlen (z. B. HRV, Training Readiness) | Ältere Uhren messen diese Werte nicht. Das ist kein Fehler. |
 | Die Erweiterung startet nicht | Starte Claude Desktop ganz neu, auch über das Symbol unten rechts in der Taskleiste. Prüf dann unter *Einstellungen → Erweiterungen*, ob „Garmin Connect“ aktiv ist. |
 
-Lieber die klassische Installation mit Skript? Die steht in der [README](README.md#quick-install-automated-script) (Englisch).
+Lieber die klassische Installation mit Skript? Die steht in der [Installationsanleitung](INSTALLATION.md#quick-install-automated-script) (Englisch).
