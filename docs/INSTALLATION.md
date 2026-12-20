@@ -4,21 +4,21 @@
 
 ## Easiest install: one-click extension (recommended for beginners)
 
-No PowerShell, no Python setup, no config files.
+Works on **Windows and macOS**. No terminal, no Python setup, no config files.
 
 1. Install [Claude Desktop](https://claude.ai/download) and sign in.
-2. Download **`garmin.mcpb`** from the **[Releases](https://github.com/VZurvan/claude-garmin/releases)** page.
+2. Download **[`garmin.mcpb`](https://github.com/VZurvan/claude-garmin/releases/latest/download/garmin.mcpb)** (direct link to the latest release; all versions are on the [Releases](https://github.com/VZurvan/claude-garmin/releases) page).
 3. **Double-click** `garmin.mcpb` (or drag it into Claude Desktop → *Settings → Extensions*) and click **Install**. The email and language fields are optional.
 4. In a new chat, write: *"Connect me to Garmin"*. A login page opens in your browser — enter your Garmin email, password and (if you use it) the MFA code **there**, never in the chat. The password goes only to Garmin and is not stored.
 5. Click **+ → garmin** in the chat box and pick a ready-made prompt, e.g. **Getting started**, **Recovery today** or **Weekly review**.
 
-> The extension uses Claude Desktop's Python runtime (`uv`), which downloads Python and the dependencies on first start — the first start can take a minute. If Claude Desktop reports that `uv` is missing, install it once with `winget install astral-sh.uv` and restart Claude Desktop.
+> The extension uses Claude Desktop's Python runtime (`uv`), which downloads Python and the dependencies on first start — the first start can take a minute. If Claude Desktop reports that `uv` is missing, install it once and restart Claude Desktop: on Windows `winget install astral-sh.uv`, on macOS `curl -LsSf https://astral.sh/uv/install.sh | sh` in Terminal (or `brew install uv`).
 
 *For developers only:* `scripts/build_mcpb.ps1` is **not** an installer — it builds the `garmin.mcpb` file that is then uploaded to a GitHub release (needs Node.js; output: `dist\garmin.mcpb`).
 
 ---
 
-## Quick install (automated script)
+## Quick install with a script (Windows)
 
 1. Download the zip from the **[Releases](https://github.com/VZurvan/claude-garmin/releases)** page (or `git clone`) and extract it wherever you like.
 2. **Double-click `install.bat`**.
@@ -44,6 +44,31 @@ To **uninstall** cleanly (removes Claude entry, tokens, .venv, .env — leaves P
 ```
 
 If something fails during install, take a screenshot of the output. Prefer to do every step by hand? Follow the manual guide below.
+
+---
+
+## Quick install with a script (macOS)
+
+1. Download the [zip of the repository](https://github.com/VZurvan/claude-garmin/archive/refs/heads/main.zip) (or `git clone`) and extract it wherever you like, e.g. in *Documents*.
+2. **Double-click `install.command`**. A Terminal window opens.
+   If macOS blocks it ("unidentified developer"): right-click → **Open** → **Open**; on macOS 15+ go to **System Settings → Privacy & Security** and click **Open Anyway**. You can also run `bash install.command` in Terminal from the project folder.
+3. The script (`scripts/install.sh`) will:
+   - Install [`uv`](https://docs.astral.sh/uv/) if missing (official installer into `~/.local/bin`, no Homebrew or admin rights needed)
+   - Check that Claude Desktop is in */Applications* and open the download page if not
+   - Create the `.venv` with Python 3.12 (uv downloads Python itself, the old system Python of macOS is not used) and install the dependencies
+   - Ask for your **Garmin email** (saved in `.env`) and run the one-time Garmin login; the password and MFA code are asked by the login itself, typed hidden and **never written to disk**
+   - Add the `garmin` entry to `~/Library/Application Support/Claude/claude_desktop_config.json` (smart merge, other MCP servers and settings stay; an invalid file is kept as `.bak`)
+   - Copy the Claude Code command **`/activities`** to `~/.claude/commands/`
+4. Quit Claude Desktop with **⌘Q**, reopen it and try: *"How's my recovery today?"*
+
+Re-login or change the email (in Terminal, inside the project folder):
+```bash
+./install.command --reconfigure
+```
+
+Uninstall: double-click **`uninstall.command`** (options: `--keep-tokens`, `--keep-env`, `--keep-venv`, `--keep-commands`, `--force`).
+
+Use either the `.mcpb` extension **or** the script, not both, otherwise Claude shows two Garmin connectors.
 
 ---
 

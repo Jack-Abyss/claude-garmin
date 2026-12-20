@@ -19,3 +19,5 @@ tests/
 requirements.txt
 uv.lock
 _scan_*
+*.command
+*.sh

@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
-[![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](#)
+[![Platform: Windows | macOS](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey.svg)](#)
 [![MCP](https://img.shields.io/badge/MCP-compatible-purple.svg)](https://modelcontextprotocol.io/)
 
 Deine Garmin-Daten in Claude, plus eine Trainingschronik, die daraus lebt.
@@ -18,15 +18,19 @@ Garmin-Uhr ─► Garmin Connect ─► garmin_mcp.py ─► Claude Desktop ─�
                                      └──────────► Trainingschronik (chronik/index.html)
 ```
 
-Der Server läuft nur lokal auf deinem PC, solange Claude Desktop offen ist. Dein Garmin-Passwort gibst du nur auf einer lokalen Anmeldeseite ein, nie im Chat.
+Der Server läuft nur lokal auf deinem Computer (Windows-PC oder Mac), solange Claude Desktop offen ist. Dein Garmin-Passwort gibst du nur auf einer lokalen Anmeldeseite ein, nie im Chat.
 
 ## Schnellstart
 
-1. [Claude Desktop](https://claude.ai/download) installieren und anmelden.
-2. `garmin.mcpb` von den [Releases](https://github.com/VZurvan/claude-garmin/releases) laden und doppelklicken.
-3. Im Chat schreiben: *„Verbinde mich mit Garmin“*. Danach im Chatfeld **+ → garmin** einen fertigen Prompt wählen.
+Gleich auf Windows und Mac, kostenlos, ohne Python, Terminal oder API-Schlüssel:
 
-Ausführlich auf Deutsch: [docs/SCHNELLSTART.md](docs/SCHNELLSTART.md). Alternative mit Skript: `install.bat` doppelklicken, Details in [docs/INSTALLATION.md](docs/INSTALLATION.md).
+1. [Claude Desktop](https://claude.ai/download) installieren und anmelden.
+2. **[garmin.mcpb herunterladen](https://github.com/VZurvan/claude-garmin/releases/latest/download/garmin.mcpb)** und doppelklicken, dann in Claude Desktop auf **Installieren** klicken.
+3. Im Chat schreiben: *„Verbinde mich mit Garmin“*. Danach im Chatfeld **+ → garmin** einen fertigen Befehl wählen.
+
+Ausführlich auf Deutsch, mit Hinweisen für Windows und Mac: [docs/SCHNELLSTART.md](docs/SCHNELLSTART.md).
+
+Alternative mit Skript: unter Windows `install.bat`, auf dem Mac `install.command` doppelklicken. Details in [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 
@@ -37,9 +41,10 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | `garmin_mcp.py` | der MCP-Server (alle Tools und Prompts) |
 | `manifest.json`, `pyproject.toml`, `requirements.txt` | Paket-Infos und Abhängigkeiten, auch für das `.mcpb`-Paket |
 | `install.bat`, `uninstall.bat` | Doppelklick-Installer und -Deinstaller für Windows |
+| `install.command`, `uninstall.command` | Doppelklick-Installer und -Deinstaller für macOS |
 | `chronik/` | Trainingschronik-App (`index.html`) und ihre Anleitung |
 | `docs/` | Anleitungen: Schnellstart, Installation, Tools, Fehlerhilfe, Entwicklung |
-| `scripts/` | PowerShell-Skripte: Installation, Deinstallation, `.mcpb` bauen, Release |
+| `scripts/` | Skripte: Installation und Deinstallation (PowerShell für Windows, Bash für macOS), `.mcpb` bauen, Release |
 | `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto |
 | `.claude/commands/` | Slash-Befehl `/activities` für Claude Code |
 | `.github/workflows/` | baut bei einem Versions-Tag das Release |
@@ -48,7 +53,7 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 
 | Datei | Wofür |
 |---|---|
-| [docs/SCHNELLSTART.md](docs/SCHNELLSTART.md) | Einstieg in 5 Schritten (Deutsch) |
+| [docs/SCHNELLSTART.md](docs/SCHNELLSTART.md) | Einstieg in 5 Schritten für Windows und Mac (Deutsch) |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Erweiterung, Skript oder manuelle Installation, erneut anmelden (Englisch) |
 | [docs/TOOLS.md](docs/TOOLS.md) | alle Tools und Prompts, Tipps für gute Fragen (Englisch) |
 | [docs/FEHLERHILFE.md](docs/FEHLERHILFE.md) | Probleme lösen, aktualisieren, deinstallieren (Englisch) |
