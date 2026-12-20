@@ -46,8 +46,10 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | `chronik/` | Trainingschronik-App (`index.html`) und ihre Anleitung |
 | `docs/` | Anleitungen: Schnellstart, Installation, Tools, Fehlerhilfe, Entwicklung |
 | `scripts/` | Skripte: Installation und Deinstallation (PowerShell für Windows, Bash für macOS), `.mcpb` bauen, Release |
-| `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto; `test_personal_api.py`: Offline-Tests für den API-Schlüssel |
-| `.claude/commands/` | Slash-Befehl `/activities` für Claude Code |
+| `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto; `test_personal_api.py` und `test_secret_guard.py`: Offline-Tests |
+| `.claude/commands/` | Slash-Befehl `/activities` für Claude Code (kopieren die Installer zu dir) |
+| `CLAUDE.md`, `.claude/` | Anweisungen für Claude Code beim Weiterentwickeln: Regeln, Skills, Reviewer, Secret-Guard |
+| `CHANGELOG.md` | was sich in welcher Version geändert hat |
 | `.github/workflows/` | baut bei einem Versions-Tag das Release |
 
 ## Dokumentation
@@ -61,6 +63,35 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | [docs/FEHLERHILFE.md](docs/FEHLERHILFE.md) | Probleme lösen, aktualisieren, deinstallieren (Englisch) |
 | [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md) | Technik, Releases, Mitmachen (Englisch) |
 | [chronik/README.md](chronik/README.md) | Trainingschronik: Funktionen, Ziele und Plan anpassen |
+| [CHANGELOG.md](CHANGELOG.md) | Änderungen je Version |
+| [CLAUDE.md](CLAUDE.md) | Projektkontext und goldene Regeln für Claude Code |
+
+## Mit Claude Code weiterentwickeln
+
+Wer am Repo arbeitet, bekommt in [Claude Code](https://claude.com/claude-code) automatisch den Projektkontext aus [CLAUDE.md](CLAUDE.md) und die Regeln aus `.claude/rules/`. Dazu gibt es fertige Befehle:
+
+| Befehl | Zweck |
+|---|---|
+| `/check [Fokus]` | Änderungen read-only gegen die Regeln prüfen (Subagent `reviewer`), Funde nach 🔴 Muss · 🟡 Sollte · 🟢 Hinweis |
+| `/tool <name> <was>` | neues Garmin-Tool nach Projektmuster anlegen, mit Plan, Doku und CHANGELOG |
+| `/doku [Thema]` | Doku an die Änderungen anpassen, für Einsteiger und für Windows und Mac |
+| `/release [Version]` | Version aus den Commits bestimmen, CHANGELOG pflegen, Release-Befehl vorschlagen |
+
+Ein Secret-Guard (`.claude/hooks/secret_guard.py`) verhindert, dass Passwörter, Tokens oder Schlüssel in Repo-Dateien landen. Berechtigungen stehen in `.claude/settings.json`: `.env` und der Token-Ordner `~/.garminconnect` sind tabu, Commit und Push nur mit Rückfrage. Persönliche Ergänzungen gehören in `CLAUDE.local.md` (wird nicht eingecheckt).
+
+Unit-Tests ohne Garmin-Login:
+
+```bash
+python -m unittest discover -s tests -p "test_*guard*.py"
+python -m pytest tests/test_personal_api.py
+```
+
+## Konventionen
+
+- **Commits:** Conventional Commits (`feat(server): add sleep details tool`), Details in [.claude/rules/commits.md](.claude/rules/commits.md).
+- **Versionen:** SemVer als Git-Tag `vX.Y.Z`; der Tag baut das Release. Änderungen stehen im [CHANGELOG](CHANGELOG.md).
+- **Branches:** `main` ist immer installierbar, Arbeit auf eigenen Branches und per Pull Request.
+- **Daten:** keine Passwörter, Tokens oder echten Trainingsdaten im Repo.
 
 ## Lizenz und Dank
 
