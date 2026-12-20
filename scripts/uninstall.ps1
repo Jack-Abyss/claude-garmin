@@ -30,8 +30,8 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
-$ProjectDir = $PSScriptRoot
-if (-not $ProjectDir) { $ProjectDir = (Get-Location).Path }
+# The scripts live in scripts\, the project (requirements.txt, .venv, .env) one level up.
+$ProjectDir = if ($PSScriptRoot) { Split-Path -Parent $PSScriptRoot } else { (Get-Location).Path }
 
 function Write-Step([string]$msg) { Write-Host "`n==> $msg" -ForegroundColor Cyan }
 function Write-Ok([string]$msg)   { Write-Host "    [OK]  $msg" -ForegroundColor Green }

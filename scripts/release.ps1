@@ -9,8 +9,8 @@
     that builds garmin.mcpb and publishes the release.
 
 .EXAMPLE
-    .\release.ps1 -Version 1.2.0          # bump, commit, tag (local only)
-    .\release.ps1 -Version 1.2.0 -Push    # ... and push -> release is built
+    .\scripts\release.ps1 -Version 1.2.0          # bump, commit, tag (local only)
+    .\scripts\release.ps1 -Version 1.2.0 -Push    # ... and push -> release is built
 #>
 [CmdletBinding()]
 param(
@@ -18,7 +18,8 @@ param(
     [switch]$Push
 )
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+$RepoRoot = Split-Path -Parent $PSScriptRoot
+Set-Location $RepoRoot
 
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version must look like 1.2.0 (got '$Version')" }
 $tag = "v$Version"
@@ -27,12 +28,12 @@ if (git status --porcelain) { throw "Uncommitted changes - commit or stash them 
 if (git tag --list $tag) { throw "Tag $tag already exists." }
 
 $utf8 = [System.Text.UTF8Encoding]::new($false)
-$manifestPath = Join-Path $PSScriptRoot "manifest.json"
+$manifestPath = Join-Path $RepoRoot "manifest.json"
 $manifest = [IO.File]::ReadAllText($manifestPath)
 $manifest = [regex]::Replace($manifest, '("version"\s*:\s*")[^"]+(")', "`${1}$Version`${2}", 1)
 [IO.File]::WriteAllText($manifestPath, $manifest, $utf8)
 
-$pyPath = Join-Path $PSScriptRoot "pyproject.toml"
+$pyPath = Join-Path $RepoRoot "pyproject.toml"
 $py = [IO.File]::ReadAllText($pyPath)
 $py = [regex]::Replace($py, '(?m)^(version\s*=\s*")[^"]+(")', "`${1}$Version`${2}", 1)
 [IO.File]::WriteAllText($pyPath, $py, $utf8)
