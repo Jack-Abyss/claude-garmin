@@ -24,6 +24,7 @@ never written to disk.
 """
 from __future__ import annotations
 
+import functools
 import html
 import logging
 import os
@@ -116,6 +117,71 @@ def _clear_token_cache() -> None:
             log.warning("Could not remove token cache %s: %s", path, e)
 
 
+# ---------------------------------------------------------------------------
+# Optional second sign-in: Garmin's official personal API key
+# ---------------------------------------------------------------------------
+#
+# GARMIN_AUTH picks how the server signs in:
+#   auto    (default) use the normal Garmin login (tokens in ~/.garminconnect);
+#           if that is missing or expired and GARMIN_API_KEY is set, fall
+#           back to the personal API key.
+#   login   only the normal Garmin login.
+#   api_key only the personal API key (read-only subset of the data).
+# The key comes from GARMIN_API_KEY (Claude Desktop extension setting, kept
+# in the OS keychain, or the local .env file). It is never logged.
+
+_AUTH_MODES = ("auto", "login", "api_key")
+
+_API_KEY_LIMITS = (
+    "Connected with the Garmin personal API key, which offers only part of "
+    "Garmin Connect: activities, sleep, HRV, body battery, stress and resting "
+    "heart rate. Not available: training readiness, training status, VO2max, "
+    "race predictions, personal records, gear, endurance score, lactate "
+    "threshold, goals, workouts, training calendar and training plans. "
+    "For those, the user can sign in with garmin_login."
+)
+
+
+def _auth_mode() -> str:
+    mode = (os.environ.get("GARMIN_AUTH") or "auto").strip().lower()
+    return mode if mode in _AUTH_MODES else "auto"
+
+
+def _personal_api_key() -> str | None:
+    """The personal API key from the environment, or None if not set.
+
+    Claude Desktop passes an unfilled optional setting through as an empty
+    string or as the literal placeholder, both of which mean "not set".
+    """
+    key = (os.environ.get("GARMIN_API_KEY") or "").strip()
+    if not key or key.startswith("${"):
+        return None
+    return key
+
+
+def _is_api_key_client(client: Any) -> bool:
+    return getattr(client, "auth_mode", None) == "api_key"
+
+
+def _build_api_key_client() -> Any:
+    from garmin_personal_api import PersonalApiClient  # lazy import
+
+    key = _personal_api_key()
+    if not key:
+        raise RuntimeError(
+            "GARMIN_AUTH is set to api_key, but no personal API key is "
+            "configured. Add it in Claude Desktop → Settings → Extensions → "
+            "Garmin Connect (field 'Garmin personal API key'), or set "
+            "GARMIN_API_KEY in the .env file."
+        )
+    client = PersonalApiClient(key)
+    try:
+        client.check()  # exchange the key once so a bad key fails clearly
+    except Exception as e:
+        raise RuntimeError(f"Personal API key sign-in failed: {e}") from e
+    return client
+
+
 mcp = FastMCP("garmin")
 
 # Cached Garmin client. Built on first tool invocation, then reused.
@@ -202,11 +268,24 @@ def _get_client() -> Any:
     if _client is not None:
         return _client
 
+    mode = _auth_mode()
+    if mode == "api_key":
+        _client = _build_api_key_client()
+        log.info("Garmin client: personal API key")
+        return _client
+
     try:
         # Self-heals past a stale token cache (expired access token +
         # dead refresh token), which otherwise surfaces as a bogus 401.
         client = _login_with_recovery(allow_interactive_mfa=False)
     except Exception as e:
+        if mode == "auto" and _personal_api_key():
+            log.warning(
+                "Normal Garmin login unavailable (%s); using the personal API key",
+                type(e).__name__,
+            )
+            _client = _build_api_key_client()
+            return _client
         # Distinguish bad credentials from expired/missing tokens by
         # inspecting the exception class name (avoids eager-importing
         # garminconnect just for the isinstance check).
@@ -551,9 +630,28 @@ def garmin_status() -> dict[str, Any]:
         }
         if sess is not None and sess.state == "error":
             out["last_login_error"] = sess.message
+        if _auth_mode() == "api_key" or _personal_api_key():
+            out["next_step"] = (
+                "Call garmin_login to open the browser login page, or check the "
+                "personal API key in Claude Desktop → Settings → Extensions → "
+                "Garmin Connect (it may be wrong, deleted or expired)."
+            )
         return out
+    if _is_api_key_client(client):
+        return {
+            "logged_in": True,
+            "auth_mode": "api_key",
+            "limits": _API_KEY_LIMITS,
+            "next_step": (
+                "Connected via the personal API key. Suggest a first question, "
+                "e.g. 'Summarize my last 7 days of training' or 'How did I "
+                "sleep this week?'. Mention once that some metrics need the "
+                "normal Garmin login (garmin_login)."
+            ),
+        }
     return {
         "logged_in": True,
+        "auth_mode": "login",
         "account_name": name,
         "token_cache": TOKEN_STORE,
         "next_step": (
@@ -582,10 +680,38 @@ def _safe(fn: Callable[[], Any], default: Any = None) -> Any:
             "GarminConnectAuthenticationError",
             "GarminConnectConnectionError",
             "GarminConnectTooManyRequestsError",
+            "PersonalApiAuthError",
+            "PersonalApiRateLimitError",
         }:
             raise
         log.debug("safe-call swallowed (%s): %s", cls_name, e)
         return default
+
+
+def _full_login_only(fn: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+    """Mark a tool whose data Garmin's personal API key cannot provide.
+
+    With the normal login the tool runs as usual. With the personal API key
+    it returns a clear "not available" answer instead of empty data, so
+    Claude does not mistake a missing metric for a real zero.
+    """
+    @functools.wraps(fn)
+    def wrapper(*args: Any, **kwargs: Any) -> dict[str, Any]:
+        if _is_api_key_client(_get_client()):
+            return {
+                "available": False,
+                "auth_mode": "api_key",
+                "reason": (
+                    f"{fn.__name__} needs Garmin Connect data that the personal "
+                    "API key does not provide."
+                ),
+                "next_step": (
+                    "Tell the user this needs the normal Garmin login and offer "
+                    "garmin_login. Do not guess the values."
+                ),
+            }
+        return fn(*args, **kwargs)
+    return wrapper
 
 
 def _today_iso() -> str:
@@ -1241,6 +1367,7 @@ def get_running_dynamics(activity_id: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_training_load() -> dict[str, Any]:
     """Training load metrics: acute load, chronic load, ratio, and focus breakdown.
 
@@ -1414,6 +1541,7 @@ def _format_pr_value(value: Any, unit: str) -> str | None:
 
 
 @mcp.tool()
+@_full_login_only
 def get_personal_records() -> dict[str, Any]:
     """Personal records grouped by sport.
 
@@ -1628,6 +1756,7 @@ def _normalize_workout_summary(w: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_workout_library() -> dict[str, Any]:
     """Structured workouts saved in the Garmin Connect workout library.
 
@@ -1651,6 +1780,7 @@ def get_workout_library() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_workout_detail(workout_id: int) -> dict[str, Any]:
     """Step-by-step structure of a specific workout from the library.
 
@@ -1697,6 +1827,7 @@ def get_workout_detail(workout_id: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_training_calendar(year: int = 0, month: int = 0) -> dict[str, Any]:
     """Planned workouts scheduled on the Garmin Connect calendar for a month.
 
@@ -1748,6 +1879,7 @@ def get_training_calendar(year: int = 0, month: int = 0) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_training_plans_list() -> dict[str, Any]:
     """Training plans available or active in Garmin Connect.
 
@@ -1791,6 +1923,7 @@ def get_training_plans_list() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_training_plan_detail(plan_id: int) -> dict[str, Any]:
     """Full week-by-week detail of a specific training plan.
 
@@ -1947,6 +2080,7 @@ def get_training_plan_detail(plan_id: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_lactate_threshold() -> dict[str, Any]:
     """Lactate threshold: speed/power and heart rate at threshold intensity.
 
@@ -1995,6 +2129,7 @@ def get_lactate_threshold() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_running_tolerance(weeks: int = 4) -> dict[str, Any]:
     """Weekly running tolerance: accumulated load vs. what your body can handle.
 
@@ -2087,6 +2222,7 @@ def get_activity_zones(activity_id: int) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_endurance_score() -> dict[str, Any]:
     """Endurance score: overall aerobic capacity for sustained efforts.
 
@@ -2122,6 +2258,7 @@ def get_endurance_score() -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_goals(status: str = "active") -> dict[str, Any]:
     """Goals set in Garmin Connect.
 
@@ -2237,6 +2374,7 @@ def get_progress_summary(days: int = 90, metric: str = "distance") -> dict[str, 
 # ---------------------------------------------------------------------------
 
 @mcp.tool()
+@_full_login_only
 def get_gear() -> dict[str, Any]:
     """Registered gear (shoes, bikes) with total usage statistics.
 
@@ -2766,7 +2904,7 @@ def get_full_snapshot(activity_days: int = 14, load_days: int = 28) -> dict[str,
     """
     # Pre-warm the client so every parallel call reuses the same one
     # without racing on the lazy init.
-    _get_client()
+    client = _get_client()
 
     # Note: get_hr_zones / get_power_zones / get_hill_score /
     # get_race_predictions / get_training_effect were referenced here
@@ -2794,12 +2932,16 @@ def get_full_snapshot(activity_days: int = 14, load_days: int = 28) -> dict[str,
         for name, fut in futures.items():
             results[name] = fut.result()
 
-    return {
+    out: dict[str, Any] = {
         "snapshot_date": _today_iso(),
         "activity_window_days": activity_days,
         "load_window_days": load_days,
-        **results,
     }
+    if _is_api_key_client(client):
+        out["auth_mode"] = "api_key"
+        out["limits"] = _API_KEY_LIMITS
+    out.update(results)
+    return out
 
 
 def _safe_section(fn: Callable[[], Any]) -> Any:

@@ -7,7 +7,7 @@ Ein lokaler MCP-Server (`garmin_mcp.py`), der Garmin-Connect-Daten (Erholung, Fi
 
 ## Technik
 - **Server:** Python 3.11+, [`mcp`](https://github.com/modelcontextprotocol/python-sdk) (FastMCP, stdio), [`garminconnect`](https://github.com/cyberjunky/python-garminconnect) ≥ 0.3, `curl_cffi`, `python-dotenv`
-- **Anmeldung:** lokale Browserseite (Tool `garmin_login`), Tokens in `~/.garminconnect`. **Kein `garth`** (eingestellt, garminconnect ≥ 0.3 braucht es nicht).
+- **Anmeldung:** lokale Browserseite (Tool `garmin_login`), Tokens in `~/.garminconnect`. Optional Garmins persönlicher API-Schlüssel (`garmin_personal_api.py`, nur Lesen, Teil der Tools, siehe `docs/API-SCHLUESSEL.md`). **Kein `garth`** (eingestellt, garminconnect ≥ 0.3 braucht es nicht).
 - **Verteilung:** `.mcpb`-Paket (`manifest.json`), Doppelklick-Installer (`install.bat`, `install.command`), Skripte in `scripts/`
 - **Release:** Git-Tag `vX.Y.Z` → GitHub Action `.github/workflows/release.yml` baut `garmin.mcpb`
 
@@ -16,7 +16,7 @@ Ein lokaler MCP-Server (`garmin_mcp.py`), der Garmin-Connect-Daten (Erholung, Fi
 |---|---|
 | Abhängigkeiten | `pip install -r requirements.txt` |
 | Syntax-Check | `python -m py_compile garmin_mcp.py` |
-| Unit-Tests (ohne Netz) | `python -m unittest discover -s tests -p "test_*guard*.py"` |
+| Unit-Tests (ohne Netz) | `python -m unittest discover -s tests -p "test_*guard*.py"` · `python -m pytest tests/test_personal_api.py` |
 | Rauchtest gegen echtes Garmin-Konto | `python tests/test_tools.py [name]` (braucht Login, nur lokal, nie in CI erzwingen) |
 | `.mcpb` bauen (Windows) | `.\scripts\build_mcpb.ps1` |
 | Release vorbereiten | `.\scripts\release.ps1 -Version X.Y.Z [-Push]` → besser `/release` |

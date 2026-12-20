@@ -39,13 +39,14 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | Pfad | Inhalt |
 |---|---|
 | `garmin_mcp.py` | der MCP-Server (alle Tools und Prompts) |
+| `garmin_personal_api.py` | optionale Anmeldung mit Garmins persönlichem API-Schlüssel |
 | `manifest.json`, `pyproject.toml`, `requirements.txt` | Paket-Infos und Abhängigkeiten, auch für das `.mcpb`-Paket |
 | `install.bat`, `uninstall.bat` | Doppelklick-Installer und -Deinstaller für Windows |
 | `install.command`, `uninstall.command` | Doppelklick-Installer und -Deinstaller für macOS |
 | `chronik/` | Trainingschronik-App (`index.html`) und ihre Anleitung |
 | `docs/` | Anleitungen: Schnellstart, Installation, Tools, Fehlerhilfe, Entwicklung |
 | `scripts/` | Skripte: Installation und Deinstallation (PowerShell für Windows, Bash für macOS), `.mcpb` bauen, Release |
-| `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto |
+| `tests/` | `test_tools.py`: Rauchtest gegen dein echtes Garmin-Konto; `test_personal_api.py` und `test_secret_guard.py`: Offline-Tests |
 | `.claude/commands/` | Slash-Befehl `/activities` für Claude Code (kopieren die Installer zu dir) |
 | `CLAUDE.md`, `.claude/` | Anweisungen für Claude Code beim Weiterentwickeln: Regeln, Skills, Reviewer, Secret-Guard |
 | `CHANGELOG.md` | was sich in welcher Version geändert hat |
@@ -56,6 +57,7 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 | Datei | Wofür |
 |---|---|
 | [docs/SCHNELLSTART.md](docs/SCHNELLSTART.md) | Einstieg in 5 Schritten für Windows und Mac (Deutsch) |
+| [docs/API-SCHLUESSEL.md](docs/API-SCHLUESSEL.md) | optional: Anmeldung mit Garmins persönlichem API-Schlüssel, was er kann und was nicht |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Erweiterung, Skript oder manuelle Installation, erneut anmelden (Englisch) |
 | [docs/TOOLS.md](docs/TOOLS.md) | alle Tools und Prompts, Tipps für gute Fragen (Englisch) |
 | [docs/FEHLERHILFE.md](docs/FEHLERHILFE.md) | Probleme lösen, aktualisieren, deinstallieren (Englisch) |
@@ -81,6 +83,7 @@ Unit-Tests ohne Garmin-Login:
 
 ```bash
 python -m unittest discover -s tests -p "test_*guard*.py"
+python -m pytest tests/test_personal_api.py
 ```
 
 ## Konventionen

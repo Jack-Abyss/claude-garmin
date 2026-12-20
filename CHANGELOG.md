@@ -5,6 +5,7 @@ Alle wichtigen Änderungen an claude-garmin. Format nach [Keep a Changelog](http
 ## [Unveröffentlicht]
 
 ### Neu
+- Optionale Anmeldung mit Garmins persönlichem API-Schlüssel (`garmin_personal_api.py`, nur Lesen, deckt einen Teil der Tools ab), Anleitung in `docs/API-SCHLUESSEL.md`.
 - KI-Anweisungen für Claude Code nach dem Vorbild von Kilo-Starter: `CLAUDE.md`, Regeln in `.claude/rules/`, Skills `/check`, `/tool`, `/release`, `/doku`, Subagent `reviewer`, Berechtigungen in `.claude/settings.json`.
 - Secret-Guard (`.claude/hooks/secret_guard.py`): blockiert Passwörter, Tokens und Schlüssel in Repo-Dateien, mit Unit-Tests ohne Netz (`tests/test_secret_guard.py`).
 - Trainingschronik (`chronik/`): Web-App als Trainingstagebuch mit Beispielzielen und Musterplan.
