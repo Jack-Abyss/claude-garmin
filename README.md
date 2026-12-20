@@ -57,4 +57,4 @@ Die Trainingschronik einrichten: [chronik/README.md](chronik/README.md).
 
 ## Lizenz und Dank
 
-[MIT](LICENSE). Danke an [cyberjunky/python-garminconnect](https://github.com/cyberjunky/python-garminconnect), [matin/garth](https://github.com/matin/garth) und [Anthropic](https://www.anthropic.com/) für Claude Desktop und MCP.
+[MIT](LICENSE). Danke an [cyberjunky/python-garminconnect](https://github.com/cyberjunky/python-garminconnect) und [Anthropic](https://www.anthropic.com/) für Claude Desktop und MCP.
